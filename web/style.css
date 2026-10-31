@@ -779,3 +779,46 @@ body.show-on { overflow: hidden; }
   .blink, .blink-slow, #start, .forty, .flame, .show-vs, .show-live, .announce.go { animation: none; }
   .slide { transition: none; }
 }
+
+/* ------------------------------------------------------------------ Resultat-Eingabe (Punkte pro Satz) */
+
+.score-form {
+  margin-top: 10px;
+  padding: 10px;
+  background: rgba(0, 0, 0, .45);
+  border: 1px solid #3a3347;
+  border-left: 3px solid var(--gold);
+}
+.score-row {
+  display: grid;
+  grid-template-columns: 5.2em 4.4em 1em 4.4em;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0;
+}
+.score-head { margin-bottom: 2px; }
+.score-team { display: flex; justify-content: center; gap: 3px; }
+.score-label { font-family: var(--pixel); font-size: 9px; color: var(--gold); }
+.score-colon { font-family: var(--heavy); color: var(--dim); text-align: center; }
+.score-rules { color: var(--dim); font-size: 17px; margin: 8px 0 0; line-height: 1.2; }
+.score-input {
+  width: 100%;
+  background: #050407;
+  border: 2px solid var(--steel);
+  color: var(--text);
+  font-family: var(--heavy);
+  font-size: 22px;
+  text-align: center;
+  padding: 4px 2px;
+  outline: 0;
+  -moz-appearance: textfield;
+}
+.score-input::-webkit-outer-spin-button, .score-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.score-input:focus { border-color: var(--gold); box-shadow: 0 0 12px rgba(242, 193, 78, .4); }
+.score-row.off { opacity: .3; }
+.score-error { color: #ff8a8f; font-size: 19px; margin: 8px 0 0; line-height: 1.2; }
+.key-save { margin-top: 10px; background: var(--metal-gold); color: #1a0d00; text-shadow: none; }
+
+@media (max-width: 560px) {
+  .score-row { grid-template-columns: 4.8em 4.2em .9em 4.2em; gap: 4px; }
+}

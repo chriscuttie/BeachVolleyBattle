@@ -16,7 +16,7 @@ for _ in range(3):
     rnd = t.start_round(teams)
     print(f"\n=== Runde {rnd.number} ===")
     for m in rnd.matches:
-        result = rng.choice(["21:15, 21:18", "21:19, 18:21, 15:13", "17:21, 21:16, 12:15", "2:0", "0:2"])
+        result = rng.choice(["21:15 21:18", "21:19 18:21 15:13", "17:21 21:16 12:15", "23:21 21:12", "14:21 19:21"])
         t.record_result(m.id, result)
         print(f"Court {m.court}: {name(m.team_a[0])}/{name(m.team_a[1])} vs "
               f"{name(m.team_b[0])}/{name(m.team_b[1])}  ->  {result}")

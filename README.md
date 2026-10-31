@@ -2,7 +2,9 @@
 
 Backend (reines Python ≥ 3.10, keine Abhängigkeiten) für ein Beachvolleyball-Turnier:
 
-- **Punkte pro Spieler**: Sieg 2:0 = 3, Sieg 2:1 = 2, Niederlage 1:2 = 1, Niederlage 0:2 = 0.
+- **Punkte pro Spieler**: Sieg 2:0 = 3, Sieg 2:1 = 2, Niederlage 1:2 = 1, Niederlage 0:2 = 0 (Sätze).
+- **Resultate immer mit Punkten pro Satz**, geprüft nach Beachvolleyball-Regeln: Satz 1 und 2 bis 21,
+  Satz 3 (nur bei 1:1) bis 15, immer 2 Punkte Abstand (z.B. 21:19, 22:20, 15:13).
   Beide Spieler eines Teams bekommen die Punkte des Teams.
 - **Teams wechseln jede Runde** und werden vom Turnierleiter festgelegt
   (optional mit Vorschlag vom System).
@@ -27,12 +29,12 @@ Ohne Dateinamen wird `turnier.txt` verwendet. Gibt es die Datei noch nicht, wird
 Court 1:  Anna / Carla ( 0)  vs  Anna Lena / Ben ( 0)   offen
 Court 2:  David / Gina ( 0)  vs  Eva / Felix     ( 0)   offen
 Pause:    Hugo  (+2 Punkte)
-> res 1 21:18 17:21 15:12            # oder nur Sätze: res 1 2:1
+> res 1 21:18 17:21 15:12            # Punkte pro Satz, z.B. auch res 1 21:15 21:19
 > res 2 0:2
 > tabelle                            # -> Screenshot in den Chat
 > tausch 1b 2a                       # Paarung übersteuern
 > abwesend hugo / anwesend hugo
-> res r1c2 2:0                       # Korrektur einer früheren Runde
+> res r1c2 21:17 21:19               # Korrektur einer früheren Runde
 > undo                               # letzten Befehl rückgängig
 ```
 
@@ -52,8 +54,9 @@ Kämpfern, Lebensbalken, Ansagen wie „ROUND 1 … FIGHT!“ und „K.O.!“, 8
 
 - **RUNDE**: Teams per Knopf vorschlagen lassen (Zufall / ähnlich / gemischt) oder mit
   **SELBST** von Hand bilden (zwei Spieler ohne Team antippen = neues Team, ✕ löst ein Team auf),
-  Spieler durch Antippen tauschen, Runde starten. Die Gegner bestimmt immer das System. Danach pro Court den Sieger antippen (2:0 oder 2:1) oder
-  Satzresultate eingeben; Teams mit ⇄ tauschen; frühere Runden unten korrigieren.
+  Spieler durch Antippen tauschen, Runde starten. Die Gegner bestimmt immer das System. Danach pro Court die Punkte jedes Satzes
+  eintragen und speichern (Satz 3 nur bei 1:1); ungültige Resultate werden mit Erklärung abgelehnt.
+  Teams mit ⇄ tauschen; frühere Runden unten ändern oder löschen.
 - **SPIELER**: hinzufügen (mehrere mit Komma), DA/WEG (abwesend), umbenennen, entfernen.
 - **HI-SCORE**: die Rangliste im Arcade-Look – ideal für den Screenshot in den Chat.
   Umschaltbar: **PLAYER** (Einzelwertung) oder **TEAM** (siehe „Team-Wertung“ unten).
@@ -103,9 +106,9 @@ for m in rnd.matches:
     print(m.id, m.court, m.team_a, m.team_b)                      # z.B. "R1-C1"
 
 # nach jeder Partie: Ergebnis aus Sicht von team_a
-t.record_result("R1-C1", "21:18, 17:21, 15:12")   # Ballpunkte pro Satz
-t.record_result("R1-C2", "2:0")                    # oder nur Satzstand
-t.record_result("R1-C2", (0, 2))                   # Korrektur: einfach neu eintragen
+t.record_result("R1-C1", "21:18 17:21 15:12")     # Punkte pro Satz (Beachvolleyball-Regeln)
+t.record_result("R1-C2", "21:15 21:19")
+t.record_result("R1-C2", "19:21 15:21")           # Korrektur: einfach neu eintragen
 
 t.standings()          # Rangliste (Liste von Standing, .to_dict() für JSON)
 save(t, "turnier.txt"); t = load("turnier.txt")   # siehe "Turnierdatei"
@@ -133,13 +136,14 @@ spieler:
 
 runde 1:
   court 1:  Anna / Ben     vs  Carla / David    21:18 17:21 15:12
-  court 2:  Eva / Felix    vs  Gina / Hugo      2:0
+  court 2:  Eva / Felix    vs  Gina / Hugo      21:15 21:19
   court 3:  Ida / Jonas    vs  Kurt / Lea       -
   freilos:  Mia / Nico
   pause:    Otto
 ```
 
-- Resultat aus Sicht des **ersten** Teams: Ballpunkte pro Satz oder nur Sätze (`2:1`). `-` = offen.
+- Resultat aus Sicht des **ersten** Teams: Punkte pro Satz, z.B. `21:18 17:21 15:12`. `-` = offen.
+  Auch Handeinträge werden nach den Beachvolleyball-Regeln geprüft (Fehler mit Zeilennummer).
 - Teams mit `/` oder `+`, Gegner mit `vs`. Spieler unter `spieler:` einzeln oder mit Komma.
 - `freilos` = Team ohne Gegner, `pause` = Spieler ohne Team; beide bekommen die Freilos-Punkte.
   Wer in einer Runde nirgends steht, bekommt für diese Runde nichts.

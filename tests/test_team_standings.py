@@ -25,7 +25,7 @@ class TeamStandingsTest(unittest.TestCase):
         # Runde 2: neue Kombinationen; Anna spielt mit Carla
         r2 = t.start_round([self.team("Anna", "Carla"), self.team("Ben", "Eva")])  # David, Felix pausieren
         m = next(x for x in r2.matches if set(self.team("Anna", "Carla")) in (set(x.team_a), set(x.team_b)))
-        t.record_result(m.id, "2:0" if set(m.team_a) == set(self.team("Anna", "Carla")) else "0:2")
+        t.record_result(m.id, "21:15 21:15" if set(m.team_a) == set(self.team("Anna", "Carla")) else "15:21 15:21")
 
         teams = self.by_name()
         self.assertEqual(teams["Anna / Ben"].points, 2)
@@ -46,7 +46,7 @@ class TeamStandingsTest(unittest.TestCase):
         for _ in range(2):
             r = t.start_round([self.team("Ben", "Anna"), self.team("Carla", "David")])
             anna_ben_is_a = set(r.matches[0].team_a) == set(self.team("Anna", "Ben"))
-            t.record_result(r.matches[0].id, "2:0" if anna_ben_is_a else "0:2")
+            t.record_result(r.matches[0].id, "21:15 21:15" if anna_ben_is_a else "15:21 15:21")
         teams = self.by_name()
         self.assertEqual((teams["Anna / Ben"].points, teams["Anna / Ben"].matches), (6, 2))
         self.assertEqual(teams["Anna / Ben"].rank, 1)

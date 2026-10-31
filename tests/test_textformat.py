@@ -16,7 +16,7 @@ Eva
 Felix (abwesend)
 
 Runde 1:
-court 2: eva+anna vs david / BEN  0:2      # Kommentar am Zeilenende
+court 2: eva+anna vs david / BEN  15:21, 15:21   # Kommentar am Zeilenende
   court 1:  Anna Lena / Carla vs X / Y
 """
 
@@ -56,17 +56,17 @@ class TextFormatTest(unittest.TestCase):
         t = Tournament()
         p = [t.add_player(n).id for n in "ABCD"]
         rnd = t.start_round([(p[0], p[1]), (p[2], p[3])])
-        t.record_result(rnd.matches[0].id, "2:0")
+        t.record_result(rnd.matches[0].id, "21:15 21:15")
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "turnier.txt"
             save(t, path)
-            path.write_text(path.read_text().replace("  2:0", "  1:2"), encoding="utf-8")
+            path.write_text(path.read_text().replace("  21:15 21:15", "  18:21 21:18 12:15"), encoding="utf-8")
             t2 = load(path)
         self.assertEqual(pts(t2)["A"], 1)
         self.assertEqual(pts(t2)["C"], 2)
 
     def test_hand_written_next_round_then_program_continues(self):
-        t = loads("spieler: \nA\nB\nC\nD\nrunde 1:\ncourt 1: A/B vs C/D 2:1\n"
+        t = loads("spieler: \nA\nB\nC\nD\nrunde 1:\ncourt 1: A/B vs C/D 21:18 18:21 15:12\n"
                   "runde 2:\ncourt 1: A/C vs B/D 21:10 21:10\n")
         rnd = t.start_round([(t.players["p1"].id, "p4"), ("p2", "p3")])
         self.assertEqual(rnd.number, 3)
@@ -78,7 +78,7 @@ class TextFormatTest(unittest.TestCase):
 
     def test_error_messages_with_line_numbers(self):
         base = "spieler:\nAnna\nBen\nCarla\nDavid\nrunde 1:\n"
-        e = self.errors(base + "court 1: Anna / Ben vs Carla / Dvid 2:0\n")
+        e = self.errors(base + "court 1: Anna / Ben vs Carla / Dvid 21:15 21:15\n")
         self.assertEqual(e.line_no, 7)
         self.assertIn("Dvid", str(e))
         self.assertIn("unbekannt", str(e))
@@ -91,7 +91,7 @@ class TextFormatTest(unittest.TestCase):
         self.assertIn("existiert", str(self.errors("spieler:\nAnna\nanna\n")))
 
     def test_bye_and_pause(self):
-        t = loads("spieler:\nA\nB\nC\nD\nE\nF\nG\nrunde 1:\ncourt 1: A/B vs C/D 2:0\n"
+        t = loads("spieler:\nA\nB\nC\nD\nE\nF\nG\nrunde 1:\ncourt 1: A/B vs C/D 21:15 21:15\n"
                   "freilos: E / F\npause: G\n")
         self.assertEqual(pts(t), {"A": 3, "B": 3, "E": 2, "F": 2, "G": 2, "C": 0, "D": 0})
 

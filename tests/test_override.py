@@ -46,7 +46,7 @@ class OverrideTest(unittest.TestCase):
 
     def test_losing_result_needs_force(self):
         t, p, rnd = setup8()
-        t.record_result(rnd.matches[0].id, "2:0")
+        t.record_result(rnd.matches[0].id, "21:15 21:15")
         a, b = rnd.matches[0].team_a, rnd.matches[0].team_b
         c, d = rnd.matches[1].team_a, rnd.matches[1].team_b
         with self.assertRaises(TournamentError):

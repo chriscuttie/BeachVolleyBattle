@@ -128,6 +128,8 @@ function refresh() {
 /** Aktion im Backend ausführen; Fehler/Erfolg als Toast, danach neu zeichnen. */
 function act(name, args = {}, { quiet = false } = {}) {
   const res = JSON.parse(bridge.api(name, JSON.stringify(args)));
+  // Gemerkte Satz-Eingaben passen nach Team-/Rundenwechsel evtl. nicht mehr zu den Teams
+  if (res.ok && ["swap_teams", "start_round", "cancel_round", "undo"].includes(name)) clearScoreDrafts();
   if (!res.ok) {
     toast(res.error, "err");
     sfx.error();
@@ -373,7 +375,7 @@ function courtsView(rnd) {
   box.append(el("h3", { class: "view-title" },
     `ROUND ${rnd.number}${rnd.manual ? " (ANGEPASST)" : ""} · ${doneCount(rnd)}/${rnd.matches.length} COURTS`));
   box.append(el("p", { class: "hint" },
-    "Sieger antippen: 2:0 oder 2:1. ⇄ bei zwei Teams = Teams tauschen. (Zahl) = Teampunkte vor der Runde."));
+    "Nach jeder Partie die Punkte pro Satz eintragen und speichern. ⇄ bei zwei Teams = Teams tauschen. (Zahl) = Teampunkte vor der Runde."));
   box.append(el("button", { class: "key key-show", onclick: openShow }, "▶ SHOW · VOLLBILD FÜR ZUSCHAUER"));
   rnd.matches.forEach((m) => box.append(matchCard(m, true)));
   if (rnd.bye_team) {
@@ -402,6 +404,7 @@ function courtsView(rnd) {
 
 function matchCard(m, current) {
   const r = m.result;
+  const editing = !r || openSets === m.id;
   const side = (team, strength, letter) => {
     const won = r && (letter === "a" ? r.sets_a > r.sets_b : r.sets_b > r.sets_a);
     const lost = r && !won;
@@ -410,10 +413,7 @@ function matchCard(m, current) {
         team.map((id) => avatar(pname(id), "avatar-xs")),
         el("span", { class: "team-name" }, teamName(team)),
         current ? el("span", { class: "strength" }, `(${strength})`) : null,
-        current ? swapButton(m.id, letter) : null),
-      r ? null : el("div", { class: "win-keys" },
-        el("button", { class: "key key-win", onclick: () => record(m, letter === "a" ? "2:0" : "0:2") }, "2:0"),
-        el("button", { class: "key key-win", onclick: () => record(m, letter === "a" ? "2:1" : "1:2") }, "2:1")));
+        current ? swapButton(m.id, letter) : null));
   };
   const card = el("div", { class: "card match" + (r ? " done" : "") },
     el("div", { class: "card-head" },
@@ -423,19 +423,108 @@ function matchCard(m, current) {
       side(m.team_a, m.strength_a, "a"),
       el("span", { class: "vs" }, "VS"),
       side(m.team_b, m.strength_b, "b")));
-  if (openSets === m.id) {
-    const input = el("input", { type: "text", class: "sets-input", inputmode: "numeric",
-      placeholder: "21:18 17:21 15:12 (aus Sicht links)", value: r && r.set_scores ? resultText(r) : "" });
-    const form = el("form", { class: "add-row", onsubmit: (e) => { e.preventDefault(); record(m, input.value); } },
-      input, el("button", { class: "key", type: "submit" }, "OK"));
-    card.append(form);
-    setTimeout(() => input.focus(), 0);
+  if (editing) card.append(scoreForm(m));
+  if (r) {
+    card.append(el("div", { class: "card-actions" },
+      el("button", {
+        class: "link",
+        onclick: () => {
+          delete scoreDrafts[m.id];
+          delete scoreErrors[m.id];
+          openSets = openSets === m.id ? null : m.id;
+          renderRound();
+        },
+      }, openSets === m.id ? "ABBRECHEN" : "RESULTAT ÄNDERN"),
+      el("button", {
+        class: "link",
+        onclick: () => { if (confirm("Resultat löschen?")) { delete scoreDrafts[m.id]; act("clear_result", { match_id: m.id }); } },
+      }, "RESULTAT LÖSCHEN")));
   }
-  card.append(el("div", { class: "card-actions" },
-    el("button", { class: "link", onclick: () => { openSets = openSets === m.id ? null : m.id; renderRound(); } },
-      "SATZRESULTATE"),
-    r ? el("button", { class: "link", onclick: () => act("clear_result", { match_id: m.id }) }, "RESULTAT LÖSCHEN") : null));
   return card;
+}
+
+// Eingaben pro Partie merken, damit sie beim Neuzeichnen nicht verloren gehen
+const scoreDrafts = {}; // match_id -> [["21","18"], ["", ""], ["", ""]]
+const scoreErrors = {}; // match_id -> Fehlermeldung
+
+function clearScoreDrafts() {
+  for (const key of Object.keys(scoreDrafts)) delete scoreDrafts[key];
+  for (const key of Object.keys(scoreErrors)) delete scoreErrors[key];
+  openSets = null;
+}
+const SET_TARGETS = [21, 21, 15];
+
+/** Formular: pro Satz zwei Zahlenfelder (links = erstes Team, rechts = zweites Team). */
+function scoreForm(m) {
+  if (!scoreDrafts[m.id]) {
+    const sets = (m.result && m.result.set_scores) || [];
+    scoreDrafts[m.id] = [0, 1, 2].map((i) => (sets[i] ? sets[i].map(String) : ["", ""]));
+  }
+  const draft = scoreDrafts[m.id];
+  const faces = (team) => el("span", { class: "score-team", title: teamName(team) }, team.map((id) => avatar(pname(id), "avatar-xs")));
+  const inputs = [];
+  const rows = [0, 1, 2].map((i) => {
+    const field = (k) => {
+      const input = el("input", {
+        type: "number", inputmode: "numeric", min: "0", max: "99", class: "score-input",
+        value: draft[i][k], "aria-label": `Satz ${i + 1}, ${k ? "rechtes" : "linkes"} Team`,
+        oninput: (e) => { draft[i][k] = e.target.value.trim(); updateThirdSet(); },
+      });
+      inputs.push(input);
+      return input;
+    };
+    return el("div", { class: "score-row" },
+      el("span", { class: "score-label" }, `SATZ ${i + 1}`),
+      field(0), el("span", { class: "score-colon" }, ":"), field(1));
+  });
+  const third = rows[2];
+  function updateThirdSet() {
+    const winner = (i) => {
+      const [a, b] = draft[i].map((v) => parseInt(v, 10));
+      return Number.isNaN(a) || Number.isNaN(b) || a === b ? null : a > b ? "a" : "b";
+    };
+    const decided = winner(0) && winner(0) === winner(1);
+    third.classList.toggle("off", Boolean(decided));
+    third.querySelectorAll("input").forEach((x) => { x.disabled = Boolean(decided); });
+  }
+  updateThirdSet();
+  // Enter springt ins nächste Feld, im letzten wird gespeichert
+  inputs.forEach((input, idx) => input.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const next = inputs.slice(idx + 1).find((x) => !x.disabled);
+    if (next) next.focus(); else saveScores(m);
+  }));
+  return el("form", { class: "score-form", onsubmit: (e) => { e.preventDefault(); saveScores(m); } },
+    el("div", { class: "score-row score-head" },
+      el("span", {}, ""),
+      faces(m.team_a),
+      el("span", {}, ""),
+      faces(m.team_b)),
+    rows,
+    el("p", { class: "score-rules" }, "Satz 1 + 2 bis 21, Satz 3 bis 15 (nur bei 1:1) · immer 2 Punkte Abstand"),
+    scoreErrors[m.id] ? el("p", { class: "score-error" }, scoreErrors[m.id]) : null,
+    el("button", { class: "key key-save", type: "submit" }, m.result ? "ÄNDERUNG SPEICHERN" : "RESULTAT SPEICHERN"));
+}
+
+function saveScores(m) {
+  const draft = scoreDrafts[m.id];
+  const parts = [];
+  for (let i = 0; i < 3; i++) {
+    const [a, b] = draft[i];
+    if (a === "" && b === "") continue;
+    if (a === "" || b === "") {
+      scoreErrors[m.id] = `Satz ${i + 1}: bitte beide Punktzahlen eingeben`;
+      sfx.error();
+      renderRound();
+      return;
+    }
+    parts.push(`${a}:${b}`);
+  }
+  // Satz 3 nur mitschicken, wenn nach zwei Sätzen 1:1 steht
+  const winners = parts.slice(0, 2).map((x) => { const [a, b] = x.split(":").map(Number); return a > b; });
+  if (parts.length === 3 && winners.length === 2 && winners[0] === winners[1]) parts.pop();
+  record(m, parts.join(" "));
 }
 
 function resultText(r) {
@@ -444,9 +533,18 @@ function resultText(r) {
 
 function record(m, result) {
   const wasRunning = runningRound();
-  const res = act("record_result", { match_id: m.id, result });
-  if (!res.ok) return;
+  const res = JSON.parse(bridge.api("record_result", JSON.stringify({ match_id: m.id, result })));
+  if (!res.ok) {
+    scoreErrors[m.id] = res.error;
+    sfx.error();
+    renderRound();
+    return;
+  }
+  delete scoreErrors[m.id];
+  delete scoreDrafts[m.id];
   openSets = null;
+  refresh();
+  toast(res.message, "ok");
   const r = currentRound();
   const m2 = r.matches.find((x) => x.id === m.id) || S.rounds.flatMap((x) => x.matches).find((x) => x.id === m.id);
   const perfect = m2 && m2.result && Math.min(m2.result.sets_a, m2.result.sets_b) === 0;
@@ -849,6 +947,7 @@ function saveFileTab() {
   const err = bridge.write_file($("#file").value);
   fileDirty = false;
   draft = null;
+  clearScoreDrafts();
   refresh();
   const msg = $("#file-msg");
   msg.className = "file-msg " + (err ? "err" : "ok");

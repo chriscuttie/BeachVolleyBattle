@@ -41,7 +41,7 @@ class CliTest(unittest.TestCase):
         out = self.run_cmd("res 1 21:18 17:21 15:12")
         self.assertIn("gewinnt 2:1", out)
         self.assertIn("noch offen Court 2", out)
-        out = self.run_cmd("res 2 0:2")
+        out = self.run_cmd("res 2 15:21 15:21")
         self.assertIn("komplett", out)
         out = self.run_cmd("tabelle")
         self.assertIn("Rangliste nach Runde 1", out)
@@ -50,7 +50,7 @@ class CliTest(unittest.TestCase):
 
     def test_team_table(self):
         self.start()
-        self.run_cmd("res 1 2:0")
+        self.run_cmd("res 1 21:15 21:15")
         out = self.run_cmd("tabelle teams")
         self.assertIn("Team-Wertung", out)
         self.assertEqual(out.count(" / "), 2)  # nur Court 1 hat ein Resultat
@@ -80,13 +80,13 @@ class CliTest(unittest.TestCase):
         self.start()
         before = self.path.read_text()
         self.assertIn("Fehler", self.run_cmd("res 1 21:21"))
-        self.assertIn("Fehler", self.run_cmd("res 7 2:0"))
+        self.assertIn("Fehler", self.run_cmd("res 7 21:15 21:15"))
         self.assertIn("Fehler", self.run_cmd("runde Anna+Ben Carla+David"))  # Runde läuft
         self.assertEqual(self.path.read_text(), before)
 
     def test_undo(self):
         self.start()
-        self.run_cmd("res 1 2:0")
+        self.run_cmd("res 1 21:15 21:15")
         self.assertIn("Rückgängig", self.run_cmd("undo"))
         self.assertIsNone(self.t().rounds[0].matches[0].result)
         self.run_cmd("undo")  # Runde starten rückgängig
@@ -94,11 +94,11 @@ class CliTest(unittest.TestCase):
 
     def test_hand_edit_is_picked_up_and_blocks_undo(self):
         self.start()
-        self.run_cmd("res 1 2:0")
-        text = self.path.read_text().replace("2:0", "0:2")
+        self.run_cmd("res 1 21:15 21:15")
+        text = self.path.read_text().replace("21:15 21:15", "15:21 15:21")
         self.path.write_text(text + "# von Hand\n")
         out = self.run_cmd("zeigen")
-        self.assertIn("0:2", out)
+        self.assertIn("15:21 15:21", out)
         self.assertIn("von Hand geändert", self.run_cmd("undo"))
         self.assertEqual(self.t().rounds[0].matches[0].result.sets_b, 2)
 
@@ -111,7 +111,7 @@ class CliTest(unittest.TestCase):
 
     def test_swap_with_confirmation(self):
         self.start()
-        self.run_cmd("res 1 2:0")
+        self.run_cmd("res 1 21:15 21:15")
         self.answers = ["n"]
         self.assertIn("Abgebrochen", self.run_cmd("tausch 1a 2a"))
         self.answers = ["j"]
@@ -121,23 +121,23 @@ class CliTest(unittest.TestCase):
 
     def test_correct_older_round(self):
         self.start()
-        self.run_cmd("res 1 2:0")
-        self.run_cmd("res 2 2:0")
+        self.run_cmd("res 1 21:15 21:15")
+        self.run_cmd("res 2 21:15 21:15")
         self.run_cmd("runde Anna+Carla Ben+David Eva+Gina Felix+Hugo")
-        self.run_cmd("res r1c1 0:2")
+        self.run_cmd("res r1c1 15:21 15:21")
         self.assertEqual(self.t().rounds[0].matches[0].result.sets_b, 2)
 
     def test_discard_round(self):
         self.start()
-        self.run_cmd("res 1 2:0")
+        self.run_cmd("res 1 21:15 21:15")
         self.answers = ["j"]
         self.assertIn("gelöscht", self.run_cmd("verwerfen"))
         self.assertEqual(self.t().rounds, [])
 
     def test_empty_line_does_not_repeat(self):
         self.start()
-        self.run_cmd("res 1 2:0")
-        self.shell.lastcmd = "res 1 0:2"
+        self.run_cmd("res 1 21:15 21:15")
+        self.shell.lastcmd = "res 1 15:21 15:21"
         self.run_cmd("")
         self.assertEqual(self.t().rounds[0].matches[0].result.sets_a, 2)
 
@@ -154,7 +154,7 @@ class CliTest(unittest.TestCase):
         self.path.write_text(text)
         out = self.run_cmd("zeigen")
         self.assertIn("Anna / Hugo", out)
-        self.run_cmd("res 1 2:0")
+        self.run_cmd("res 1 21:15 21:15")
         points = {s.name: s.points for s in self.t().standings()}
         self.assertEqual((points["Anna"], points["Hugo"], points["Ben"]), (3, 3, 0))
 

@@ -31,8 +31,8 @@ class TournamentTest(unittest.TestCase):
     def test_correction(self):
         t, p = make(4)
         m = t.start_round([(p[0], p[1]), (p[2], p[3])]).matches[0]
-        t.record_result(m.id, (2, 1))
-        t.record_result(m.id, (0, 2))
+        t.record_result(m.id, [(21, 18), (18, 21), (15, 12)])
+        t.record_result(m.id, [(15, 21), (15, 21)])
         self.assertEqual(by_id(t)[m.team_b[0]].points, 3)
 
     def test_round_must_be_finished(self):
@@ -55,7 +55,7 @@ class TournamentTest(unittest.TestCase):
         t, p = make(8)
         r1 = t.start_round([(p[0], p[1]), (p[2], p[3]), (p[4], p[5]), (p[6], p[7])])
         for m in r1.matches:
-            t.record_result(m.id, "2:0")
+            t.record_result(m.id, "21:15 21:15")
         winners = [pid for m in r1.matches for pid in m.team_a]
         losers = [pid for m in r1.matches for pid in m.team_b]
         # Neue Teams: Sieger mit Siegern gemischt, Verlierer mit Verlierern gemischt
@@ -72,7 +72,7 @@ class TournamentTest(unittest.TestCase):
         t, p = make(8)
         r1 = t.start_round([(p[0], p[1]), (p[2], p[3]), (p[4], p[5]), (p[6], p[7])])
         for m in r1.matches:
-            t.record_result(m.id, "2:1")
+            t.record_result(m.id, "21:18 18:21 15:12")
         # Gleiche Teams nochmals: Score-gleiche Teams, aber alte Gegner sollen nicht wieder kommen
         old = {frozenset((m.team_a, m.team_b)) for m in r1.matches}
         r2 = t.start_round([(p[0], p[1]), (p[2], p[3]), (p[4], p[5]), (p[6], p[7])])
@@ -97,7 +97,7 @@ class TournamentTest(unittest.TestCase):
             rnd = t.start_round(teams)
             byes.append(rnd.bye_team)
             for m in rnd.matches:
-                t.record_result(m.id, "2:0")
+                t.record_result(m.id, "21:15 21:15")
         self.assertEqual(len(set(byes)), 3)
 
     def test_inactive_not_resting(self):
@@ -117,7 +117,7 @@ class TournamentTest(unittest.TestCase):
                 self.assertNotIn(frozenset(team), partners)
                 partners.add(frozenset(team))
             for m in t.start_round(teams).matches:
-                t.record_result(m.id, "2:1")
+                t.record_result(m.id, "21:18 18:21 15:12")
 
     def test_suggest_teams_odd(self):
         t, p = make(5)
@@ -128,7 +128,7 @@ class TournamentTest(unittest.TestCase):
     def test_cancel_round(self):
         t, p = make(4)
         m = t.start_round([(p[0], p[1]), (p[2], p[3])]).matches[0]
-        t.record_result(m.id, "2:0")
+        t.record_result(m.id, "21:15 21:15")
         with self.assertRaises(TournamentError):
             t.cancel_round()
         t.cancel_round(force=True)

@@ -13,12 +13,12 @@ oder sogar ganz ohne Programm weiterführen kann:
 
     runde 1:
       court 1:  Anna / Ben     vs  Carla / David    21:18 17:21 15:12
-      court 2:  Eva / Felix    vs  Gina / Hugo      2:0
+      court 2:  Eva / Felix    vs  Gina / Hugo      21:15 21:19
       freilos:  Ida / Jonas
       pause:    Kurt
 
-- Resultat aus Sicht des ersten Teams: Ballpunkte pro Satz oder nur Sätze ("2:1").
-  "-" oder nichts = noch offen.
+- Resultat aus Sicht des ersten Teams: Punkte pro Satz. Satz 1 und 2 bis 21,
+  Satz 3 bis 15, immer 2 Punkte Abstand. "-" oder nichts = noch offen.
 - Teams mit "/" oder "+" trennen, Gegner mit "vs".
 - "freilos" = Team ohne Gegner, "pause" = Spieler ohne Team. Beide bekommen die
   Freilos-Punkte; wer hier nicht steht, bekommt für die Runde nichts.
@@ -40,7 +40,8 @@ HEADER = """\
 # Sie darf von Hand bearbeitet werden; das Programm liest sie vor jeder Aktion neu.
 # Achtung: eigene Kommentare (#) gehen beim nächsten Speichern durch das Programm verloren.
 #
-# Resultat aus Sicht des ersten Teams: "21:18 17:21 15:12" oder nur Sätze "2:1"; "-" = offen.
+# Resultat aus Sicht des ersten Teams: "21:18 17:21 15:12"; "-" = offen.
+# Regeln: Satz 1 und 2 bis 21, Satz 3 bis 15, immer 2 Punkte Abstand.
 # freilos = Team ohne Gegner, pause = Spieler ohne Team (beide bekommen die Freilos-Punkte).
 """
 

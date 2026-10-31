@@ -14,9 +14,9 @@ from typing import Iterable, Optional, Sequence, Union
 
 from . import pairing
 from .models import Match, Player, Result, Round, TeamIds
-from .scoring import match_points, parse_result, result_from_set_scores, result_from_sets_won
+from .scoring import match_points, parse_result, result_from_set_scores
 
-ResultInput = Union[Result, str, Sequence[int], Sequence[Sequence[int]]]
+ResultInput = Union[Result, str, Sequence[Sequence[int]]]
 
 
 # Diese Zeichen braucht das Textformat als Trennzeichen (siehe textformat.py)
@@ -337,8 +337,8 @@ class Tournament:
     def record_result(self, match_id: str, result: ResultInput) -> Match:
         """Ergebnis eintragen oder korrigieren (aus Sicht von team_a).
 
-        Akzeptiert: Result, "2:1", "21:18, 17:21, 15:12", (2, 1),
-        [(21, 18), (17, 21), (15, 12)].
+        Immer mit Satzresultaten: "21:18 17:21 15:12" oder [(21, 18), (17, 21), (15, 12)].
+        Geprüft wird nach Beachvolleyball-Regeln (siehe scoring.py).
         """
         match = self.match(match_id)
         match.result = _to_result(result)
@@ -570,12 +570,7 @@ def _flip(set_scores: Optional[list[tuple[int, int]]]) -> Optional[list[tuple[in
 
 def _to_result(value: ResultInput) -> Result:
     if isinstance(value, Result):
-        if value.set_scores:
-            return result_from_set_scores(value.set_scores)
-        return result_from_sets_won(value.sets_a, value.sets_b)
+        return result_from_set_scores(value.set_scores or [])
     if isinstance(value, str):
         return parse_result(value)
-    items = list(value)
-    if len(items) == 2 and all(isinstance(x, int) for x in items):
-        return result_from_sets_won(items[0], items[1])
-    return result_from_set_scores(items)
+    return result_from_set_scores(list(value))

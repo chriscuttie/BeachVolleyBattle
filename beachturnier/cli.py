@@ -45,11 +45,12 @@ Befehle (Namen dürfen abgekürzt werden, solange eindeutig: "ann" = Anna)
     tausch freilos 1a            Freilos-Team mit Court 1 Seite A tauschen
     verwerfen                    Aktuelle Runde löschen
 
-  Resultate (aus Sicht des ersten Teams)
-    res 1 21:18 17:21 15:12      Court 1, Ballpunkte pro Satz
-    res 2 2:0                    Court 2, nur Sätze
+  Resultate (Punkte pro Satz, aus Sicht des ersten Teams)
+    res 1 21:18 17:21 15:12      Court 1, drei Sätze
+    res 2 21:15 21:19            Court 2, zwei Sätze
     res 2 -                      Resultat löschen
-    res r2c1 2:1                 Korrektur in einer früheren Runde (Runde 2, Court 1)
+    res r2c1 21:17 21:19         Korrektur in einer früheren Runde (Runde 2, Court 1)
+    Regeln: Satz 1+2 bis 21, Satz 3 bis 15, immer 2 Punkte Abstand
 
   Sonstiges
     tabelle                      Rangliste (Spieler)

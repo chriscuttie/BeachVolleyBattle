@@ -54,7 +54,7 @@ class BridgeTest(unittest.TestCase):
 
     def test_state_and_round_flow(self):
         self.start4()
-        api("record_result", match_id="R1-C1", result="2:1")
+        api("record_result", match_id="R1-C1", result="21:18 18:21 15:12")
         s = self.state()
         self.assertTrue(s["rounds"][0]["finished"])
         self.assertEqual(s["rounds"][0]["matches"][0]["result"]["points"], [2, 1])
@@ -67,14 +67,14 @@ class BridgeTest(unittest.TestCase):
 
     def test_correct_older_round(self):
         self.start4()
-        api("record_result", match_id="R1-C1", result="2:0")
+        api("record_result", match_id="R1-C1", result="21:15 21:15")
         api("start_round", teams=[["p1", "p3"], ["p2", "p4"]])
         self.assertTrue(api("clear_result", match_id="R1-C1")["ok"])
         self.assertIsNone(self.state()["rounds"][0]["matches"][0]["result"])
 
     def test_undo_blocked_after_hand_edit(self):
         self.start4()
-        api("record_result", match_id="R1-C1", result="2:0")
+        api("record_result", match_id="R1-C1", result="21:15 21:15")
         bridge.write_file(bridge.read_file() + "\n# von Hand\n")
         self.assertFalse(api("undo")["ok"])
 
