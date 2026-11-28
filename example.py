@@ -5,7 +5,7 @@ import random
 from beachturnier import Tournament, save
 
 t = Tournament(name="Sommer-Beachturnier")
-for name in ["Anna", "Ben", "Carla", "David", "Eva", "Felix", "Gina", "Hugo", "Ida", "Jonas"]:
+for name in ["Anna", "Ben", "Carla", "David", "Eva", "Felix", "Gina", "Hugo", "Ida", "Jan"]:
     t.add_player(name)
 
 rng = random.Random(42)

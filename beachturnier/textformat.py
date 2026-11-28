@@ -14,7 +14,7 @@ oder sogar ganz ohne Programm weiterführen kann:
     runde 1:
       court 1:  Anna / Ben     vs  Carla / David    21:18 17:21 15:12
       court 2:  Eva / Felix    vs  Gina / Hugo      21:15 21:19
-      freilos:  Ida / Jonas
+      freilos:  Ida / Jan
       pause:    Kurt
 
 - Resultat aus Sicht des ersten Teams: Punkte pro Satz. Satz 1 und 2 bis 21,

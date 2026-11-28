@@ -5,67 +5,91 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#07060b">
   <title>Beach Volley Battle</title>
-  <meta name="description" content="Beachvolleyball-Turnier im Schweizer System – im Stil eines 16-Bit-Prügelspiels.">
+  <meta name="description" content="Beachvolleyball-Turnier im Schweizer System – Anzeige im Stil eines 16-Bit-Prügelspiels.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Permanent+Marker&family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
   <script src="https://cdn.jsdelivr.net/pyodide/v0.27.7/full/pyodide.js"></script>
 </head>
-<body>
-  <div class="crt"></div>
+<body data-view="scores">
+  <div class="crt" aria-hidden="true"></div>
 
-  <main class="cabinet">
-    <header class="marquee">
-      <h1 class="game-title" aria-label="Beach Volley Battle">
-        <span class="gt-top">BEACH VOLLEY</span>
-        <span class="gt-main">BATTLE</span>
-      </h1>
-      <p class="tagline">Swiss System Street Championship</p>
+  <!-- Startbildschirm -->
+  <section id="attract" class="attract">
+    <h1 class="game-title" aria-label="Beach Volley Battle">
+      <span class="gt-top">BEACH VOLLEY</span>
+      <span class="gt-main">BATTLE</span>
+    </h1>
+    <p class="tagline">SWISS SYSTEM CHAMPIONSHIP</p>
+    <p id="loading" class="blink">LOADING…</p>
+    <button id="start" class="btn btn-big" hidden>PRESS START</button>
+  </section>
+
+  <div id="app" hidden>
+    <header class="topbar">
+      <div class="brand">BEACH VOLLEY <b>BATTLE</b></div>
+      <nav class="nav">
+        <button data-view="scores">PUNKTESTAND</button>
+        <button data-view="tournament">TURNIER</button>
+        <button data-view="preview">PREVIEW</button>
+        <button data-view="live">AKTUELLE RUNDE</button>
+        <button data-view="admin" class="nav-admin">ADMIN</button>
+      </nav>
+      <div class="tools">
+        <button id="fullscreen" class="link" title="Vollbild">VOLLBILD</button>
+        <button id="sound" class="link">SOUND: ON</button>
+      </div>
     </header>
 
-    <canvas id="scene" width="256" height="128" aria-hidden="true"></canvas>
-
-    <!-- Startbildschirm -->
-    <section id="attract" class="screen">
-      <p id="loading" class="blink">LOADING PYTHON…</p>
-      <button id="start" class="btn btn-big" hidden>PRESS START</button>
-      <p class="small">INSERT COIN · 1–24 PLAYERS · © BEACH CREW</p>
-      <div class="poster-slot"></div>
-    </section>
-
-    <!-- Hauptbildschirm -->
-    <section id="game" class="screen" hidden>
-      <div class="hud">
-        <div class="hud-side">
-          <span id="hud-round">ROUND 0</span>
-          <div class="bar" title="Fertige Courts"><div id="hud-bar" class="bar-fill"></div></div>
-        </div>
-        <div id="hud-courts" class="hud-timer" title="Fertige Courts">0/0</div>
-        <div class="hud-side right">
-          <span id="hud-players">PLAYERS 0</span>
-          <div class="bar"><div class="bar-fill full"></div></div>
-        </div>
+    <!-- 1. PUNKTESTAND -->
+    <main id="view-scores" class="view page">
+      <h2 class="display-title">PUNKTESTAND</h2>
+      <div class="keys score-modes">
+        <button class="key key-on" data-mode="player">PLAYER</button>
+        <button class="key" data-mode="team">TEAM</button>
       </div>
+      <p id="scores-sub" class="display-sub"></p>
+      <div id="scores-board"></div>
+      <p class="legend">PTS = PUNKTE · SP = PARTIEN · W-L = SIEGE-NIEDERLAGEN · BH = PUNKTE DER GEGNER · SETS = SATZDIFFERENZ</p>
+    </main>
 
+    <!-- 2. TURNIER -->
+    <main id="view-tournament" class="view page" hidden>
+      <h2 class="display-title">TURNIER</h2>
+      <div id="tournament-board"></div>
+    </main>
+
+    <!-- 3. PREVIEW: Ankündigung der nächsten Runde -->
+    <main id="view-preview" class="view stage-view" hidden>
+      <div id="preview-stage" class="stage"></div>
+      <div class="stage-tools">
+        <button id="preview-replay" class="link">↻ NOCHMAL</button>
+        <button id="preview-skip" class="link">ÜBERSPRINGEN ▶</button>
+      </div>
+    </main>
+
+    <!-- 4. AKTUELLE RUNDE: läuft im Hintergrund -->
+    <main id="view-live" class="view stage-view" hidden>
+      <div id="live-stage" class="stage"></div>
+    </main>
+
+    <!-- ADMIN: Verwaltung -->
+    <main id="view-admin" class="view page admin" hidden>
       <nav class="tabs" role="tablist">
         <button class="tab active" data-tab="round">RUNDE</button>
         <button class="tab" data-tab="players">SPIELER</button>
-        <button class="tab" data-tab="scores">HI-SCORE</button>
         <button class="tab" data-tab="file">DATEI</button>
-        <button class="tab tab-40" data-tab="jonas">40!</button>
       </nav>
 
-      <!-- RUNDE: Teams einteilen, Courts, Resultate -->
       <div id="tab-round" class="panel">
         <div id="round-view"></div>
         <details id="history" class="history" hidden>
-          <summary>FRÜHERE RUNDEN · RESULTATE KORRIGIEREN</summary>
+          <summary>FRÜHERE RUNDEN · RESULTATE ÄNDERN</summary>
           <div id="history-list"></div>
         </details>
       </div>
 
-      <!-- SPIELER: hinzufügen, abwesend, umbenennen, entfernen -->
       <div id="tab-players" class="panel" hidden>
         <form id="add-player" class="add-row" autocomplete="off">
           <input id="player-name" type="text" placeholder="Name (mehrere mit Komma)" enterkeyhint="done">
@@ -77,17 +101,6 @@
           <input id="tournament-name" type="text" placeholder="Turniername">
           <button class="key" type="submit">NAME SETZEN</button>
         </form>
-      </div>
-
-      <div id="tab-scores" class="panel" hidden>
-        <h2 class="hiscore-title blink-slow">HIGH SCORES</h2>
-        <div class="keys score-modes">
-          <button class="key key-on" data-mode="player">PLAYER</button>
-          <button class="key" data-mode="team">TEAM</button>
-        </div>
-        <p id="scores-sub" class="small"></p>
-        <div id="scores" class="scores"></div>
-        <p class="small scores-legend">PTS = PUNKTE · SP = GESPIELTE PARTIEN · W-L = SIEGE-NIEDERLAGEN · BH = PUNKTE DER GEGNER · SETS = SATZDIFFERENZ</p>
       </div>
 
       <div id="tab-file" class="panel" hidden>
@@ -103,93 +116,18 @@
         </div>
       </div>
 
-      <div id="tab-jonas" class="panel" hidden>
-        <div class="poster-slot"></div>
-      </div>
-
       <footer class="footer">
         <button id="undo" class="link">&lt; UNDO</button>
-        <button id="show-open" class="link link-show">▶ SHOW</button>
-        <button id="sound" class="link">SOUND: ON</button>
         <span class="small">DATEN BLEIBEN NUR IN DIESEM BROWSER – BACKUP: DATEI › DOWNLOAD</span>
       </footer>
-    </section>
-  </main>
+    </main>
+  </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <div id="announce" class="announce" aria-hidden="true" hidden></div>
 
-  <!-- SHOW: Vollbild-Diashow der laufenden Partien (z.B. auf Laptop/TV am Spielfeldrand) -->
-  <div id="show" class="show" hidden>
-    <div class="show-grid" aria-hidden="true"></div>
-    <div id="show-stage" class="show-stage"></div>
-    <div class="show-bar"><div id="show-progress" class="show-progress"></div></div>
-    <button id="show-close" class="show-close" title="SHOW beenden (Esc)">✕</button>
-  </div>
-
-
-  <!-- Geburtstags-Filmplakat: Jonas wird 40 (wird in Startbildschirm und Tab 40! eingesetzt) -->
-  <template id="poster-template">
-    <div class="poster">
-      <p class="trailer">IN A WORLD WHERE NOBODY SKIPS LEG DAY…</p>
-      <div class="poster-row">
-<pre class="art hero" aria-label="ASCII-Porträt von Jonas">
-                         ▒▒▒░░▒▒
-                      ░░░░░░░░░░░░░
-                    ░░░░░░░░░░░░░░░░▓
-                    ░░░▒▓▓▓▓█████▓▓░░
-                    ░░▒▓██████████▓░░█
-                    ░░▒▓▓▓████████▓░░
-                   ▒░░░░░▒░▒█▓▒░▒▒▓▒▒▓
-                   ░░▒▓▓██▒▓███████▓▓▓
-                    ░░▒██▓░▒█▓████▓▓█
-                     ░░▓█░░▒▓▓█▓██▓█
-                     ▓░▒▓▒▓███████▒░
-                   ▒░░░░░▓██████▓▓▒░░░▒
-                 ▒░░░░░░░░░▒▒▒▒▒▓█░░░░░
-               ▒░░░░░░░░░░░▒▒▓████░░░░░▒
-              ▒░░░░░░░░▒▒░▒▓██████▓░░░░░░▒
-             ░░░░░░░░░░▒██▓▓██████░░░░░░░░░
-       ▒░░░░░░░░░░░░░░░░▒▓▓███▓▓▒░░░░░░░░░░░░░░▒▒
-     ░░░░░░░░░░░░░░░░░░░░░░░▓░░░░░░░░░░░░░░░░░░░░░▒
-    ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
-   ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
- ▒░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
-░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
-░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░█▓▓▓▒░░░░░░░░░
-░░░░░░░░░░░░░▒▒▒▒▓▒▒▒░░░░░░░░░░░░░░░█▒██▓▓▒▓▒░░░░░░░
-░░░░░░░░░░░░░░░▓██▒░░░░░░░░░░░░░░░░░█▒▓█▓▓▒▓▒░░░░░░░
-░░░░░░░░░░░░░░▒▒▓▓▒▒▒░░░░░░░░░░░░░░░░▒▓█▒▒▒▒░░░░░░░░</pre>
-        <div class="poster-text">
-          <p class="trailer">ONE MAN.</p>
-          <p class="trailer">ONE WHISTLE.</p>
-          <p class="trailer">ZERO MERCY.</p>
-<pre class="art forty" aria-label="40">
-██╗  ██╗ ██████╗
-██║  ██║██╔═████╗
-███████║██║██╔██║
-╚════██║████╔╝██║
-     ██║╚██████╔╝
-     ╚═╝ ╚═════╝</pre>
-          <p class="starring">COACH JONAS</p>
-          <p class="trailer">IS</p>
-          <p class="title">THE TRAINER</p>
-        </div>
-      </div>
-<pre class="art cake" aria-label="Geburtstagskuchen mit Kerzen">
-<span class="flame">      )    )    )    )</span>
-<span class="flame f2">     (    (    (    (</span>
-     _|____|____|____|_
-    |~~~~~~~~~~~~~~~~~~|
-    | BIRTHDAY  BATTLE |
-   _|__________________|_
-  |~~~~~~~~~~~~~~~~~~~~~~|
-  |   COACH JONAS  *40*  |
-  |______________________|</pre>
-      <p class="tagline-small">NO PAIN · NO GAIN · NO MERCY — THIS SUMMER ON COURT 1</p>
-      <p class="small">PRESS START TO BATTLE · TAB 40! = 8-BIT-SOUNDTRACK</p>
-    </div>
-  </template>
+  <script src="admin.js"></script>
+  <script src="display.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -45,33 +45,39 @@ Pause:    Hugo  (+2 Punkte)
 - `undo` funktioniert nur, solange die Datei seither nicht von Hand geändert wurde.
 - Vor dem Überschreiben von Resultaten (`tausch`, `verwerfen`) fragt das Programm nach.
 
-## Arcade-Version im Browser (GitHub Pages)
+## Anzeige im Browser (GitHub Pages)
 
-`web/` enthält eine Webseite im Look eines 16-Bit-Prügelspiels (SNES-Stil: dunkel, Metall und Gold,
-Strand-Arena bei Nacht mit Skyline, Neonschild, Maschendrahtzaun, brennenden Fässern und zwei
-Kämpfern, Lebensbalken, Ansagen wie „ROUND 1 … FIGHT!“ und „K.O.!“, 8-Bit-Sounds, VS-Bildschirm). Darin läuft **derselbe Python-Code** via
-[Pyodide](https://pyodide.org) direkt im Browser – kein Server nötig, funktioniert auch auf dem Handy.
+`web/` enthält eine Webseite im Look eines 16-Bit-Prügelspiels (dunkel, Gold, Feuer, Blitz).
+Darin läuft **derselbe Python-Code** via [Pyodide](https://pyodide.org) direkt im Browser –
+kein Server nötig, funktioniert auf Laptop, Fernseher und Handy.
+
+**Anzeige für alle Spielenden** (Menüleiste oben, Knopf VOLLBILD für den Bildschirm am Feldrand;
+im Vollbild verschwindet die Leiste und kommt bei Mausbewegung/Antippen kurz zurück):
+
+1. **PUNKTESTAND**: Rangliste mit Avataren, umschaltbar **PLAYER** / **TEAM** (siehe „Team-Wertung“).
+2. **TURNIER**: oben die nächste bzw. laufende Runde, darunter alle gespielten Runden mit Resultaten.
+3. **PREVIEW**: kündigt die eingeteilte Runde an – „ROUND 2“, dann pro Spiel „GAME 1“: leerer
+   Bildschirm mit Blitz in der Mitte, Spieler 1 · AND · Spieler 2 · VERSUS · Spieler 3 · AND ·
+   Spieler 4, mit Sounds. Am Ende „FIGHT!“, danach geht es automatisch zu AKTUELLE RUNDE.
+4. **AKTUELLE RUNDE**: läuft im Hintergrund. Zeigt die VS-Bilder aller Partien der Runde im
+   10-Sekunden-Takt (entschiedene Partien mit WIN und Satzresultaten), danach 20 Sekunden den
+   Punktestand – und wieder von vorn. Neue Resultate erscheinen beim nächsten Bild automatisch.
+
+**ADMIN** (Verwaltung):
 
 - **RUNDE**: Teams per Knopf vorschlagen lassen (Zufall / ähnlich / gemischt) oder mit
   **SELBST** von Hand bilden (zwei Spieler ohne Team antippen = neues Team, ✕ löst ein Team auf),
-  Spieler durch Antippen tauschen, Runde starten. Die Gegner bestimmt immer das System. Danach pro Court die Punkte jedes Satzes
-  eintragen und speichern (Satz 3 nur bei 1:1); ungültige Resultate werden mit Erklärung abgelehnt.
-  Teams mit ⇄ tauschen; frühere Runden unten ändern oder löschen.
+  Spieler durch Antippen tauschen, Runde einteilen. Die Gegner bestimmt immer das System. Danach
+  „▶ PREVIEW ABSPIELEN“. Pro Court die Punkte jedes Satzes eintragen und speichern (Satz 3 nur
+  bei 1:1); ungültige Resultate werden mit Erklärung abgelehnt. Teams mit ⇄ tauschen; frühere
+  Runden unten ändern oder löschen.
 - **SPIELER**: hinzufügen (mehrere mit Komma), DA/WEG (abwesend), umbenennen, entfernen.
-- **HI-SCORE**: die Rangliste im Arcade-Look – ideal für den Screenshot in den Chat.
-  Umschaltbar: **PLAYER** (Einzelwertung) oder **TEAM** (siehe „Team-Wertung“ unten).
 - **DATEI**: die Turnierdatei, direkt bearbeitbar, mit Download/Upload.
-
-**SHOW-Modus** (Knopf „▶ SHOW“ in der laufenden Runde oder unten auf jeder Seite): Vollbild für
-einen Laptop/Bildschirm am Spielfeldrand. Zeigt jede noch laufende Partie mit Avataren, blendet
-alle 10 Sekunden zur nächsten über und läuft im Kreis; fertige Partien fallen automatisch weg.
-Sind alle Partien fertig, erscheint „ROUND COMPLETE“ mit den Top 5. Beenden mit ✕ oder Esc.
-Der Bildschirm bleibt dabei an (sofern der Browser das unterstützt).
 
 **Avatare**: Bilder in den Ordner `web/avatars/` legen, Dateiname = Spielername wie im System,
 z.B. `Anna.jpg` oder `Anna Lena.png` (Gross-/Kleinschreibung egal; jpg, png, webp, gif).
 Ideal sind quadratische Porträts, mind. ca. 200×200 Pixel, Gesicht eher im oberen Teil.
-Die Bilder werden bewusst leicht verpixelt angezeigt (Arcade-Look). Wer kein Bild hat, bekommt
+Die Bilder werden bewusst leicht verpixelt angezeigt (Retro-Look). Wer kein Bild hat, bekommt
 automatisch ein Pixel-Gesicht. Die mitgelieferten Bilder (Anna, Ben, Carla, David, Eva, Felix,
 Gina, Hugo) sind **Platzhalter** – einfach löschen oder ersetzen.
 
@@ -137,7 +143,7 @@ spieler:
 runde 1:
   court 1:  Anna / Ben     vs  Carla / David    21:18 17:21 15:12
   court 2:  Eva / Felix    vs  Gina / Hugo      21:15 21:19
-  court 3:  Ida / Jonas    vs  Kurt / Lea       -
+  court 3:  Ida / Jan    vs  Kurt / Lea       -
   freilos:  Mia / Nico
   pause:    Otto
 ```
@@ -165,7 +171,7 @@ speichert danach. So gehen Handkorrekturen nicht verloren, auch wenn das Program
 
 ## Regeln im Detail
 
-**Team-Wertung** (HI-SCORE › TEAM, im Text-UI `tabelle teams`): nur Team-Kombinationen, die
+**Team-Wertung** (PUNKTESTAND › TEAM, im Text-UI `tabelle teams`): nur Team-Kombinationen, die
 wirklich zusammen gespielt haben, und nur die Partien, die sie zusammen gespielt haben
 (ohne Freilos-/Pausenpunkte). Reihenfolge: Punkte → Satzdifferenz → Ballpunktdifferenz →
 weniger Spiele. Teams, die öfter zusammen gespielt haben, sammeln entsprechend mehr Punkte.
@@ -223,7 +229,7 @@ gelöscht (`clear_result`) werden; die Rangliste wird immer aus allen Ergebnisse
 | `beachturnier/tournament.py` | `Tournament`: die zentrale API für ein späteres UI |
 | `beachturnier/textformat.py` | Textformat der Turnierdatei (lesen/schreiben, Fehlermeldungen mit Zeilennummer) |
 | `beachturnier/cli.py` | Text-UI (Start: `python3 turnier.py`) |
-| `web/` | Arcade-Webseite (HTML/CSS/JS + `bridge.py` als Schnittstelle zum Python-Backend) |
+| `web/` | Webseite: `display.js` (Anzeige), `admin.js` (Verwaltung), `app.js` (Grundgerüst), `bridge.py` (Schnittstelle zum Python-Backend) |
 | `web/avatars/` | Avatar-Bilder (Dateiname = Spielername) |
 | `tools/build_site.py` | Baut die Webseite nach `_site/` (inkl. Avatar-Liste) |
 | `beachturnier/storage.py` | Turnierdatei atomar speichern/laden |
