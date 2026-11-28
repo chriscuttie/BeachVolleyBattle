@@ -51,7 +51,7 @@ Pause:    Hugo  (+2 Punkte)
 Darin läuft **derselbe Python-Code** via [Pyodide](https://pyodide.org) direkt im Browser –
 kein Server nötig, funktioniert auf Laptop, Fernseher und Handy.
 
-**Anzeige für alle Spielenden** (Menüleiste oben, Knopf VOLLBILD für den Bildschirm am Feldrand;
+**Anzeige für alle Spielenden** (`https://chriscuttie.github.io/BeachVolleyBattle/` – Menüleiste oben, Knopf VOLLBILD für den Bildschirm am Feldrand;
 im Vollbild verschwindet die Leiste und kommt bei Mausbewegung/Antippen kurz zurück):
 
 1. **PUNKTESTAND**: Rangliste mit Avataren, umschaltbar **PLAYER** / **TEAM** (siehe „Team-Wertung“).
@@ -63,16 +63,24 @@ im Vollbild verschwindet die Leiste und kommt bei Mausbewegung/Antippen kurz zur
    10-Sekunden-Takt (entschiedene Partien mit WIN und Satzresultaten), danach 20 Sekunden den
    Punktestand – und wieder von vorn. Neue Resultate erscheinen beim nächsten Bild automatisch.
 
-**ADMIN** (Verwaltung):
+**Admin-Tool** – eigene Adresse, nicht von der Anzeige aus verlinkt:
+`https://chriscuttie.github.io/BeachVolleyBattle/admin.html`. Schlicht und funktional:
 
-- **RUNDE**: Teams per Knopf vorschlagen lassen (Zufall / ähnlich / gemischt) oder mit
-  **SELBST** von Hand bilden (zwei Spieler ohne Team antippen = neues Team, ✕ löst ein Team auf),
-  Spieler durch Antippen tauschen, Runde einteilen. Die Gegner bestimmt immer das System. Danach
-  „▶ PREVIEW ABSPIELEN“. Pro Court die Punkte jedes Satzes eintragen und speichern (Satz 3 nur
-  bei 1:1); ungültige Resultate werden mit Erklärung abgelehnt. Teams mit ⇄ tauschen; frühere
-  Runden unten ändern oder löschen.
-- **SPIELER**: hinzufügen (mehrere mit Komma), DA/WEG (abwesend), umbenennen, entfernen.
-- **DATEI**: die Turnierdatei, direkt bearbeitbar, mit Download/Upload.
+- **Runde**: Teams vorschlagen lassen (Zufall / ähnlich stark / gemischt) oder **Selbst** bilden
+  (zwei Spieler ohne Team antippen = neues Team, ✕ löst ein Team auf), Spieler antippen zum
+  Tauschen, Runde starten (die Gegner bestimmt das System). Danach „▶ Preview auf Anzeige“.
+  Resultate pro Court in einer kleinen Tabelle (Teams als Zeilen, Sätze als Spalten); Satz 3
+  wird bei 2:0 gesperrt, ungültige Resultate werden mit Erklärung abgelehnt. „tauschen“ bei zwei
+  Teams tauscht sie; „Runde verwerfen“.
+- **Spieler**: hinzufügen (mehrere mit Komma), anwesend/abwesend, umbenennen, entfernen, Turniername.
+- **Verlauf**: abgeschlossene Runden, Resultate ändern oder löschen.
+- **Datei**: die Turnierdatei, direkt bearbeitbar, herunter-/hochladen, neues Turnier.
+- Oben: Status, **Rückgängig**, **Anzeige öffnen**.
+
+**Zusammenspiel Admin-Tool ↔ Anzeige:** Beide lesen dieselbe Turnierdatei aus dem Speicher des
+Browsers. Das funktioniert daher nur **im selben Browser auf demselben Gerät** – z.B. Laptop mit
+Admin-Tool in einem Fenster und Anzeige im anderen (auf dem Fernseher). Änderungen erscheinen dort
+sofort; „Preview auf Anzeige“ / „Aktuelle Runde auf Anzeige“ schalten die Anzeige um.
 
 **Avatare**: Bilder in den Ordner `web/avatars/` legen, Dateiname = Spielername wie im System,
 z.B. `Anna.jpg` oder `Anna Lena.png` (Gross-/Kleinschreibung egal; jpg, png, webp, gif).
@@ -229,7 +237,7 @@ gelöscht (`clear_result`) werden; die Rangliste wird immer aus allen Ergebnisse
 | `beachturnier/tournament.py` | `Tournament`: die zentrale API für ein späteres UI |
 | `beachturnier/textformat.py` | Textformat der Turnierdatei (lesen/schreiben, Fehlermeldungen mit Zeilennummer) |
 | `beachturnier/cli.py` | Text-UI (Start: `python3 turnier.py`) |
-| `web/` | Webseite: `display.js` (Anzeige), `admin.js` (Verwaltung), `app.js` (Grundgerüst), `bridge.py` (Schnittstelle zum Python-Backend) |
+| `web/` | Anzeige (`index.html`, `app.js`, `display.js`, `style.css`), Admin-Tool (`admin.html`, `admin.js`, `admin.css`), gemeinsam: `core.js`, `bridge.py` (Schnittstelle zum Python-Backend) |
 | `web/avatars/` | Avatar-Bilder (Dateiname = Spielername) |
 | `tools/build_site.py` | Baut die Webseite nach `_site/` (inkl. Avatar-Liste) |
 | `beachturnier/storage.py` | Turnierdatei atomar speichern/laden |

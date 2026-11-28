@@ -34,7 +34,6 @@
         <button data-view="tournament">TURNIER</button>
         <button data-view="preview">PREVIEW</button>
         <button data-view="live">AKTUELLE RUNDE</button>
-        <button data-view="admin" class="nav-admin">ADMIN</button>
       </nav>
       <div class="tools">
         <button id="fullscreen" class="link" title="Vollbild">VOLLBILD</button>
@@ -73,60 +72,11 @@
     <main id="view-live" class="view stage-view" hidden>
       <div id="live-stage" class="stage"></div>
     </main>
-
-    <!-- ADMIN: Verwaltung -->
-    <main id="view-admin" class="view page admin" hidden>
-      <nav class="tabs" role="tablist">
-        <button class="tab active" data-tab="round">RUNDE</button>
-        <button class="tab" data-tab="players">SPIELER</button>
-        <button class="tab" data-tab="file">DATEI</button>
-      </nav>
-
-      <div id="tab-round" class="panel">
-        <div id="round-view"></div>
-        <details id="history" class="history" hidden>
-          <summary>FRÜHERE RUNDEN · RESULTATE ÄNDERN</summary>
-          <div id="history-list"></div>
-        </details>
-      </div>
-
-      <div id="tab-players" class="panel" hidden>
-        <form id="add-player" class="add-row" autocomplete="off">
-          <input id="player-name" type="text" placeholder="Name (mehrere mit Komma)" enterkeyhint="done">
-          <button class="key" type="submit">+ ADD</button>
-        </form>
-        <p id="player-count" class="small"></p>
-        <div id="player-list" class="player-list"></div>
-        <form id="rename-tournament" class="add-row" autocomplete="off">
-          <input id="tournament-name" type="text" placeholder="Turniername">
-          <button class="key" type="submit">NAME SETZEN</button>
-        </form>
-      </div>
-
-      <div id="tab-file" class="panel" hidden>
-        <p class="small">TURNIERDATEI · SINGLE SOURCE OF TRUTH · VON HAND BEARBEITBAR</p>
-        <textarea id="file" spellcheck="false"></textarea>
-        <p id="file-msg" class="file-msg"></p>
-        <div class="keys">
-          <button class="key" id="file-save">SPEICHERN</button>
-          <button class="key" id="file-download">DOWNLOAD</button>
-          <label class="key" for="file-upload">UPLOAD</label>
-          <input id="file-upload" type="file" accept=".txt,text/plain" hidden>
-          <button class="key key-warn" id="file-new">NEUES TURNIER</button>
-        </div>
-      </div>
-
-      <footer class="footer">
-        <button id="undo" class="link">&lt; UNDO</button>
-        <span class="small">DATEN BLEIBEN NUR IN DIESEM BROWSER – BACKUP: DATEI › DOWNLOAD</span>
-      </footer>
-    </main>
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-  <div id="announce" class="announce" aria-hidden="true" hidden></div>
 
-  <script src="admin.js"></script>
+  <script src="core.js"></script>
   <script src="display.js"></script>
   <script src="app.js"></script>
 </body>

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="robots" content="noindex">
+  <title>Beach Volley Battle – Admin</title>
+  <link rel="stylesheet" href="admin.css">
+  <script src="https://cdn.jsdelivr.net/pyodide/v0.27.7/full/pyodide.js"></script>
+</head>
+<body>
+  <div id="loading-screen" class="loading">
+    <div class="spinner" aria-hidden="true"></div>
+    <p id="loading-text">Turnier-Software wird geladen …</p>
+  </div>
+
+  <div id="app" hidden>
+    <header class="top">
+      <div class="title">
+        <strong id="tournament-title">Beach Volley Battle</strong>
+        <span class="badge">Admin</span>
+      </div>
+      <div id="status" class="status"></div>
+      <div class="top-actions">
+        <button id="undo" class="btn" title="Letzte Aktion rückgängig machen">↶ Rückgängig</button>
+        <a class="btn" href="./" target="beachvolleybattle-display" rel="noopener">Anzeige öffnen ↗</a>
+      </div>
+    </header>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="round">Runde</button>
+      <button class="tab" data-tab="players">Spieler</button>
+      <button class="tab" data-tab="history">Verlauf</button>
+      <button class="tab" data-tab="file">Datei</button>
+    </nav>
+
+    <main class="content">
+      <!-- Runde: einteilen bzw. Resultate eintragen -->
+      <section id="tab-round"></section>
+
+      <!-- Spieler -->
+      <section id="tab-players" hidden>
+        <div class="card">
+          <h2>Spieler hinzufügen</h2>
+          <form id="add-player" class="row-form" autocomplete="off">
+            <input id="player-name" type="text" placeholder="Name – mehrere mit Komma trennen" enterkeyhint="done">
+            <button class="btn primary" type="submit">Hinzufügen</button>
+          </form>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h2>Spielerliste</h2>
+            <span id="player-count" class="muted"></span>
+          </div>
+          <div id="player-list"></div>
+        </div>
+        <div class="card">
+          <h2>Turniername</h2>
+          <form id="rename-tournament" class="row-form" autocomplete="off">
+            <input id="tournament-name" type="text" placeholder="Turniername">
+            <button class="btn" type="submit">Speichern</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- Verlauf: frühere Runden korrigieren -->
+      <section id="tab-history" hidden></section>
+
+      <!-- Datei -->
+      <section id="tab-file" hidden>
+        <div class="card">
+          <div class="card-head">
+            <h2>Turnierdatei</h2>
+            <span class="muted">einzige Quelle der Wahrheit · von Hand bearbeitbar</span>
+          </div>
+          <textarea id="file" spellcheck="false"></textarea>
+          <p id="file-msg" class="file-msg"></p>
+          <div class="actions">
+            <button class="btn primary" id="file-save">Speichern</button>
+            <button class="btn" id="file-download">Herunterladen</button>
+            <label class="btn" for="file-upload">Hochladen …</label>
+            <input id="file-upload" type="file" accept=".txt,text/plain" hidden>
+            <button class="btn danger" id="file-new">Neues Turnier</button>
+          </div>
+          <p class="muted small">Die Daten liegen nur in diesem Browser. Regelmässig herunterladen als Backup.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="core.js"></script>
+  <script src="admin.js"></script>
+</body>
+</html>

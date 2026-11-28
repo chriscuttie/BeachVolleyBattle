@@ -1,0 +1,164 @@
+// Beach Volley Battle – gemeinsamer Kern für Anzeige (index.html) und Admin-Tool (admin.html).
+// Lädt Python (Pyodide) mit dem Turnier-Backend aus beachturnier/ und web/bridge.py.
+// Die Turnierdatei liegt im localStorage dieses Browsers; beide Seiten lesen und schreiben sie dort.
+
+const PYODIDE_URL = "https://cdn.jsdelivr.net/pyodide/v0.27.7/full/";
+const STORE_FILE = "beachturnier.file";
+const CHANNEL_NAME = "beachvolleybattle"; // Befehle Admin-Tool -> Anzeige (gleicher Browser)
+
+const $ = (sel) => document.querySelector(sel);
+let bridge = null;
+let S = null; // aktueller Zustand (bridge.state())
+
+function store(key, value) {
+  try { localStorage.setItem(key, value); } catch { /* privater Modus o.ä. */ }
+}
+function recall(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+
+/** Python und Backend laden; danach ist `bridge` verfügbar. */
+async function loadBridge() {
+  const py = await loadPyodide({ indexURL: PYODIDE_URL });
+  const files = await (await fetch("beachturnier/files.json")).json();
+  py.FS.mkdirTree("/home/pyodide/beachturnier");
+  for (const name of files) {
+    const src = await (await fetch("beachturnier/" + name)).text();
+    py.FS.writeFile("/home/pyodide/beachturnier/" + name, src);
+  }
+  py.FS.writeFile("/home/pyodide/bridge.py", await (await fetch("bridge.py")).text());
+  py.runPython("import sys; sys.path.insert(0, '/home/pyodide')");
+  bridge = py.pyimport("bridge");
+  bridge.start(recall(STORE_FILE) || null);
+  return bridge;
+}
+
+/** Zustand neu lesen und die Turnierdatei im Browser sichern. */
+function readState() {
+  S = JSON.parse(bridge.state());
+  store(STORE_FILE, bridge.read_file());
+  return S;
+}
+
+/** Wird aufgerufen, wenn ein anderer Tab (z.B. das Admin-Tool) die Turnierdatei geändert hat. */
+function onFileChangedElsewhere(callback) {
+  window.addEventListener("storage", (e) => {
+    if (e.key !== STORE_FILE || !bridge || e.newValue == null) return;
+    if (e.newValue === bridge.read_file()) return;
+    bridge.start(e.newValue);
+    callback();
+  });
+}
+
+const currentRound = () => (S && S.rounds.length ? S.rounds[S.rounds.length - 1] : null);
+const runningRound = () => { const r = currentRound(); return r && !r.finished ? r : null; };
+const doneCount = (r) => r.matches.filter((m) => m.result).length;
+const pname = (id) => (S.players.find((p) => p.id === id) || { name: "?" }).name;
+const teamName = (team) => team.map(pname).join(" / ");
+const activePlayers = () => S.players.filter((p) => p.active);
+const resultText = (r) => (r.set_scores ? r.set_scores.map(([a, b]) => `${a}:${b}`).join("  ") : `${r.sets_a}:${r.sets_b}`);
+const ORDINAL = (n) => n + (n % 10 === 1 && n % 100 !== 11 ? "ST" : n % 10 === 2 && n % 100 !== 12 ? "ND"
+  : n % 10 === 3 && n % 100 !== 13 ? "RD" : "TH");
+
+let toastTimer = null;
+function toast(text, kind = "ok") {
+  const t = $("#toast");
+  t.textContent = text;
+  t.className = "toast " + kind;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, kind === "err" ? 4500 : 2600);
+}
+
+/** Kleiner DOM-Helfer: el("div", {class: "x", onclick: fn}, "Text", kindElement) */
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === false || v == null) continue;
+    if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else if (k === "class") node.className = v;
+    else node.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of children.flat()) if (c != null && c !== false) node.append(c);
+  return node;
+}
+
+// ------------------------------------------------------------------ Avatare
+
+// Bilder liegen in web/avatars/, Dateiname = Spielername (z.B. "Anna Lena.jpg").
+// avatars/index.json listet sie (erzeugt von tools/build_site.py).
+const AVATARS = {}; // normalisierter Name -> URL
+const AVATAR_PX = 72; // Fotos werden verkleinert -> Retro-Pixel-Look
+
+const normName = (name) => name.normalize("NFC").trim().toLowerCase().replace(/\s+/g, " ");
+
+async function loadAvatars() {
+  try {
+    const files = await (await fetch("avatars/index.json", { cache: "no-cache" })).json();
+    for (const file of files) {
+      AVATARS[normName(file.replace(/\.[^.]+$/, ""))] = "avatars/" + encodeURIComponent(file);
+    }
+  } catch { /* keine Avatare -> erzeugte Pixel-Gesichter */ }
+}
+
+function hashString(text) {
+  let h = 2166136261;
+  for (const ch of text) h = Math.imul(h ^ ch.codePointAt(0), 16777619);
+  return h >>> 0;
+}
+
+/** Avatar als Canvas: Foto (verpixelt, quadratisch zugeschnitten) oder erzeugtes Pixel-Gesicht. */
+function avatar(name, size = "", px = AVATAR_PX) {
+  const canvas = el("canvas", { class: `avatar ${size}`, width: px, height: px, "aria-label": name });
+  const ctx2 = canvas.getContext("2d");
+  pixelFace(ctx2, name, px);
+  const url = AVATARS[normName(name)];
+  if (url) {
+    const img = new Image();
+    img.onload = () => {
+      // Porträts: quadratischer Ausschnitt, eher oben (Gesicht), nicht mittig
+      const s = Math.min(img.width, img.height);
+      const sx = (img.width - s) / 2;
+      const sy = Math.max(0, (img.height - s) * 0.2);
+      ctx2.imageSmoothingQuality = "high";
+      ctx2.drawImage(img, sx, sy, s, s, 0, 0, px, px);
+    };
+    img.src = url;
+  }
+  return canvas;
+}
+
+/** Erzeugtes Pixel-Gesicht (12x12), Farben aus dem Namen abgeleitet – für Spieler ohne Bild. */
+function pixelFace(c, name, px = AVATAR_PX) {
+  const h = hashString(name);
+  const pick = (list, shift) => list[(h >>> shift) % list.length];
+  const bg = pick(["#2d6cdf", "#b5111a", "#3a2a58", "#1f6a4a", "#8a5a10", "#5a2a6a"], 0);
+  const skin = pick(["#fce0a8", "#fcb8a0", "#e4a46c", "#ac7c00", "#fca044"], 3);
+  const hair = pick(["#000000", "#503000", "#ac7c00", "#a81000", "#7c7c7c", "#f8b800"], 6);
+  const shirt = pick(["#e9e6f2", "#1a1420", "#f2c14e", "#2c2a33", "#e0262f"], 9);
+  const long = (h >>> 12) & 1;
+  const map = [
+    "............",
+    "...HHHHHH...",
+    "..HHHHHHHH..",
+    "..HSSSSSSH..",
+    "..SSESSESS..",
+    "..SSSSSSSS..",
+    "..SSSMMSSS..",
+    "...SSSSSS...",
+    long ? "..HSSSSSSH.." : "....SSSS....",
+    ".TTTTTTTTTT.",
+    "TTTTTTTTTTTT",
+    "TTTTTTTTTTTT",
+  ];
+  const colors = { H: hair, S: skin, E: "#000000", M: "#a81000", T: shirt };
+  const cell = px / 12;
+  c.fillStyle = bg;
+  c.fillRect(0, 0, px, px);
+  map.forEach((row, y) => [...row].forEach((ch, x) => {
+    if (colors[ch]) {
+      c.fillStyle = colors[ch];
+      c.fillRect(x * cell, y * cell, cell, cell);
+    }
+  }));
+}

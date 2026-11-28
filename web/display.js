@@ -19,7 +19,7 @@ function waitFor(token, ms) {
 function renderDisplay() {
   if (!S || S.error) {
     for (const id of ["#scores-board", "#tournament-board"]) {
-      $(id).replaceChildren(el("p", { class: "empty" }, S && S.error ? "TURNIERDATEI FEHLERHAFT – SIEHE ADMIN › DATEI" : ""));
+      $(id).replaceChildren(el("p", { class: "empty" }, S && S.error ? "TURNIERDATEI FEHLERHAFT – IM ADMIN-TOOL UNTER DATEI KORRIGIEREN" : ""));
     }
     return;
   }
@@ -156,7 +156,7 @@ async function startPreview() {
   if (!rnd) {
     stage.append(el("div", { class: "stage-msg" },
       el("div", { class: "callout static" }, "NO NEXT ROUND"),
-      el("p", {}, "Im ADMIN die nächste Runde einteilen, dann hier die PREVIEW abspielen.")));
+      el("p", {}, "Im Admin-Tool die nächste Runde einteilen, dann hier die PREVIEW abspielen.")));
     return;
   }
   try {
