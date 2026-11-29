@@ -11,9 +11,10 @@ permissions:
   pages: write
   id-token: write
 
+# Laufende Veröffentlichungen nicht abbrechen (Empfehlung von GitHub für Pages)
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   test:
@@ -25,13 +26,11 @@ jobs:
           python-version: "3.12"
       - run: python -m unittest discover -s tests -v
 
-  deploy:
+  # Webseite bauen und als Paket hochladen ...
+  build:
     if: github.event_name != 'pull_request'
     needs: test
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - run: python tools/build_site.py _site
@@ -39,5 +38,14 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+
+  # ... und in einem eigenen Schritt veröffentlichen (Aufbau wie in der GitHub-Vorlage)
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4
