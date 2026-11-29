@@ -563,7 +563,7 @@ body.fs.ui-visible .topbar { opacity: 1; pointer-events: auto; }
 .board.two-col .brow-head { display: none; }
 .brow {
   display: grid;
-  grid-template-columns: 4.4em auto minmax(0, 1fr) 4em 3em 4.6em 3.6em;
+  grid-template-columns: 4.4em auto minmax(0, 1fr) 4em 3em 4.6em 4.6em 3.4em;
   align-items: center;
   gap: 10px;
   padding: 6px 10px;
@@ -834,7 +834,7 @@ body.fs.ui-visible .stage-tools { opacity: .85; }
   .brand { display: none; }
   .nav button { font-size: 7px; padding: 9px 9px; }
   .nav .nav-admin { margin-left: 0; }
-  .brow { grid-template-columns: 3.4em auto minmax(0, 1fr) 2.8em 2em 3.4em 2.6em; gap: 5px; padding: 5px 4px; font-size: 9px; }
+  .brow { grid-template-columns: 3.2em auto minmax(0, 1fr) 2.6em 1.8em 3em 3em 2.2em; gap: 4px; padding: 5px 4px; font-size: 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -843,3 +843,31 @@ body.fs.ui-visible .stage-tools { opacity: .85; }
 }
 .show-keys { margin: 0 0 10px; }
 .show-keys .key-show { flex: 1; width: auto; margin: 0; }
+
+/* Dezente Symbole für Vollbild und Ton */
+.tools { gap: 6px; }
+.icon {
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dim);
+  opacity: .55;
+  cursor: pointer;
+}
+.icon:hover { opacity: 1; color: var(--text); }
+.icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.icon .spk { fill: currentColor; stroke: none; }
+.icon .off { display: none; }
+.icon.muted .on { display: none; }
+.icon.muted .off { display: inline; }
+
+/* Schmale Bildschirme: Spalten SP und BH ausblenden */
+@media (max-width: 520px) {
+  .brow { grid-template-columns: 3.2em auto minmax(0, 1fr) 3em 3.4em 3.4em; gap: 6px; font-size: 9px; }
+  .brow .c-sp, .brow .c-bh { display: none; }
+}

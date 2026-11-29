@@ -29,15 +29,8 @@ function renderDisplay() {
 
 // ------------------------------------------------------------------ PUNKTESTAND
 
-function roundInfo() {
-  const r = currentRound();
-  if (!r) return S.name.toUpperCase();
-  return `${S.name.toUpperCase()} · ROUND ${r.number} · ${doneCount(r)}/${r.matches.length} GAMES`;
-}
-
 function renderScoresView() {
   document.querySelectorAll(".score-modes .key").forEach((b) => b.classList.toggle("key-on", b.dataset.mode === scoreMode));
-  $("#scores-sub").textContent = roundInfo() + (scoreMode === "team" ? " · NUR ZUSAMMEN GESPIELTE PARTIEN" : "");
   $("#scores-board").replaceChildren(scoresBoard(scoreMode));
 }
 
@@ -48,18 +41,19 @@ function scoresBoard(mode) {
   if (!list.length) {
     return el("p", { class: "empty" }, team ? "NOCH KEINE TEAM-RESULTATE" : "NOCH KEINE SPIELER");
   }
-  const signed = (n) => (n > 0 ? `+${n}` : String(n));
   const head = el("div", { class: "brow brow-head" },
     el("span", {}, "#"), el("span", {}, ""), el("span", {}, team ? "TEAM" : "NAME"),
-    el("span", {}, "PTS"), el("span", {}, "SP"), el("span", {}, "W-L"), el("span", {}, team ? "SETS" : "BH"));
+    el("span", {}, "PTS"), el("span", { class: "c-sp" }, "SP"), el("span", {}, "W-L"), el("span", {}, "SETS"),
+    el("span", { class: "c-bh" }, team ? "" : "BH"));
   const rows = list.map((s) => el("div", { class: `brow rank-${Math.min(s.rank, 4)}` },
     el("span", { class: "b-rank" }, ORDINAL(s.rank)),
     el("span", { class: "b-faces" }, (team ? s.player_ids.map(pname) : [s.name]).map((n) => avatar(n, "avatar-sm"))),
     el("span", { class: "b-name" }, s.name.toUpperCase()),
     el("span", { class: "b-pts" }, String(s.points).padStart(3, "0")),
-    el("span", {}, String(s.matches)),
+    el("span", { class: "c-sp" }, String(s.matches)),
     el("span", {}, `${s.wins}-${s.losses}`),
-    el("span", {}, team ? signed(s.set_diff) : String(s.buchholz))));
+    el("span", {}, `${s.sets_won}:${s.sets_lost}`),
+    el("span", { class: "c-bh" }, team ? "" : String(s.buchholz))));
   return el("div", { class: "board" + (list.length > 12 ? " two-col" : "") }, head, rows);
 }
 
@@ -225,7 +219,6 @@ async function startLive() {
 function scoresSlide() {
   return el("div", { class: "live-scores" },
     el("h2", { class: "display-title" }, "PUNKTESTAND"),
-    el("p", { class: "display-sub" }, S.error ? "" : roundInfo()),
     S.error ? el("p", { class: "empty" }, "TURNIERDATEI FEHLERHAFT") : scoresBoard("player"));
 }
 

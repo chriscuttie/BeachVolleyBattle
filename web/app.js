@@ -141,11 +141,11 @@ document.querySelectorAll(".nav [data-view]").forEach((b) => b.addEventListener(
 $("#fullscreen").addEventListener("click", toggleFullscreen);
 document.addEventListener("fullscreenchange", () => document.body.classList.toggle("fs", Boolean(document.fullscreenElement)));
 ["mousemove", "touchstart", "keydown"].forEach((ev) => document.addEventListener(ev, pokeUi, { passive: true }));
-$("#sound").textContent = "SOUND: " + (soundOn ? "ON" : "OFF");
+$("#sound").classList.toggle("muted", !soundOn);
 $("#sound").addEventListener("click", () => {
   soundOn = !soundOn;
   store(STORE_SOUND, soundOn ? "on" : "off");
-  $("#sound").textContent = "SOUND: " + (soundOn ? "ON" : "OFF");
+  $("#sound").classList.toggle("muted", !soundOn);
   sfx.blip();
 });
 bindDisplayEvents();

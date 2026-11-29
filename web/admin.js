@@ -84,6 +84,7 @@ function showTab(name) {
   store(STORE_TAB, name);
   swapPick = null;
   picked = null;
+  if (name === "round") renderRound();
   if (name === "file") loadFile();
   if (name === "players" && !S.players.length) $("#player-name").focus();
 }
@@ -419,7 +420,7 @@ function renderPlayers() {
       el("td", {}, el("button", {
         class: "status-toggle " + (p.active ? "here" : "away"),
         title: p.active ? "Als abwesend markieren" : "Als anwesend markieren",
-        onclick: () => { act("set_active", { player_id: p.id, active: !p.active }, { quiet: true }); draft = null; },
+        onclick: () => { draft = null; act("set_active", { player_id: p.id, active: !p.active }, { quiet: true }); },
       }, p.active ? "anwesend" : "abwesend")),
       el("td", { class: "actions-cell" },
         el("button", {
@@ -433,7 +434,7 @@ function renderPlayers() {
           class: "link danger",
           onclick: () => {
             if (p.played) toast(`${p.name} hat schon gespielt – stattdessen auf „abwesend“ setzen`, "err");
-            else if (confirm(`${p.name} entfernen?`)) { act("remove_player", { player_id: p.id }); draft = null; }
+            else if (confirm(`${p.name} entfernen?`)) { draft = null; act("remove_player", { player_id: p.id }); }
           },
         }, "Entfernen")))))));
 }
@@ -443,8 +444,9 @@ function addPlayers(e) {
   const input = $("#player-name");
   const names = input.value.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
   if (!names.length) return;
+  draft = null; // Entwurf vor dem Neuzeichnen verwerfen, damit er die neuen Spieler enthält
   const res = act("add_players", { names });
-  if (res.ok) { input.value = ""; draft = null; }
+  if (res.ok) input.value = "";
   input.focus();
 }
 
@@ -503,7 +505,7 @@ $("#rename-tournament").addEventListener("submit", (e) => {
   act("set_name", { name: $("#tournament-name").value });
   $("#tournament-name").blur();
 });
-$("#undo").addEventListener("click", () => { const res = act("undo"); if (res.ok) draft = null; });
+$("#undo").addEventListener("click", () => { draft = null; act("undo"); });
 $("#file").addEventListener("input", () => { fileDirty = true; });
 $("#file-save").addEventListener("click", saveFile);
 $("#file-download").addEventListener("click", download);
