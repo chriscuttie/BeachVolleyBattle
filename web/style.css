@@ -729,6 +729,16 @@ body.fs.ui-visible .stage-tools { opacity: .85; }
   border-image: var(--metal-gold) 1;
   padding: .7em 1.1em;
 }
+.vs-frame .vs-foot.live-score {
+  font-family: var(--pixel);
+  font-style: normal;
+  font-size: clamp(11px, 2.6vmin, 30px);
+  color: var(--text);
+  background: rgba(0, 0, 0, .8);
+  border: 3px solid var(--red);
+  padding: .7em 1.1em;
+}
+.t-match .tm-mid.live { font-family: var(--pixel); font-style: normal; font-size: 10px; color: var(--red); white-space: pre-line; line-height: 1.7; max-width: 6.5em; }
 .vs-team.loser { filter: grayscale(.9) brightness(.5); }
 .vs-win {
   position: absolute;

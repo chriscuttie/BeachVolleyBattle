@@ -7,6 +7,10 @@ Eine Partie wird immer mit den Satzresultaten erfasst, z.B. "21:18 19:21 15:12"
 - Satz 1 und 2 gehen auf 21, Satz 3 auf 15 Punkte.
 - Ein Satz endet erst mit 2 Punkten Abstand: 21:19 ist fertig, 21:20 nicht;
   bei 20:20 geht es weiter bis 22:20, 23:21 usw.
+
+Ein Zwischenstand einer laufenden Partie wird mit dem Wort "läuft" markiert,
+z.B. "21:18 läuft" (Satz 1 fertig, Satz 2 läuft noch). Auch dabei wird jeder
+eingetragene Satz geprüft; Punkte für die Rangliste gibt es erst am Schluss.
 """
 
 from __future__ import annotations
@@ -25,6 +29,7 @@ MATCH_POINTS: dict[tuple[int, int], tuple[int, int]] = {
 }
 SET_TARGETS = (21, 21, 15)  # Siegpunkte pro Satz
 EXAMPLE = "21:18 19:21 15:12"
+LIVE_WORD = "läuft"
 
 
 class ScoringError(ValueError):
@@ -49,8 +54,8 @@ def check_set(number: int, a: int, b: int) -> None:
         )
 
 
-def result_from_set_scores(set_scores: Iterable[Sequence[int]]) -> Result:
-    """Ergebnis aus Punkten pro Satz, z.B. [(21, 18), (19, 21), (15, 12)]."""
+def _check_sets(set_scores: Iterable[Sequence[int]]) -> tuple[int, int, list[tuple[int, int]]]:
+    """Prüft die eingetragenen Sätze einzeln; verlangt nicht, dass die Partie fertig ist."""
     scores: list[tuple[int, int]] = []
     sets_a = sets_b = 0
     for number, raw in enumerate(set_scores, start=1):
@@ -67,11 +72,42 @@ def result_from_set_scores(set_scores: Iterable[Sequence[int]]) -> Result:
         else:
             sets_b += 1
         scores.append((a, b))
+    return sets_a, sets_b, scores
+
+
+def result_from_set_scores(set_scores: Iterable[Sequence[int]]) -> Result:
+    """Ergebnis aus Punkten pro Satz, z.B. [(21, 18), (19, 21), (15, 12)]."""
+    sets_a, sets_b, scores = _check_sets(set_scores)
     if not scores:
         raise ScoringError(f"Bitte die Satzresultate eingeben, z.B. {EXAMPLE}")
     if max(sets_a, sets_b) != 2:
         raise ScoringError(f"Nach {sets_a}:{sets_b} Sätzen ist die Partie nicht fertig – es fehlt Satz {len(scores) + 1}")
     return Result(sets_a, sets_b, scores)
+
+
+def split_live(text: str) -> tuple[str, bool]:
+    """Trennt das Wort "läuft" am Ende ab: ("21:18 läuft") -> ("21:18", True)."""
+    m = re.fullmatch(rf"(.*?)\s*\b{LIVE_WORD}\s*", text.strip(), re.IGNORECASE)
+    return (m.group(1), True) if m else (text.strip(), False)
+
+
+def live_sets_from_text(text: str) -> list[tuple[int, int]]:
+    """Zwischenstand prüfen, z.B. "21:18" oder "21:18 18:21" (ohne das Wort "läuft")."""
+    sets_a, sets_b, scores = _check_sets(_parse_pairs(text))
+    if max(sets_a, sets_b, 0) == 2:
+        raise ScoringError(f"Nach {sets_a}:{sets_b} Sätzen ist die Partie entschieden – als Resultat speichern, nicht als Zwischenstand")
+    return scores
+
+
+def _parse_pairs(text: str) -> list[tuple[int, int]]:
+    parts = [p for p in re.split(r"[,;\s]+", text.strip()) if p]
+    pairs = []
+    for p in parts:
+        m = re.fullmatch(r"(\d+)[:\-](\d+)", p)
+        if not m:
+            raise ScoringError(f"Kann {p!r} nicht lesen – Format z.B. {EXAMPLE}")
+        pairs.append((int(m.group(1)), int(m.group(2))))
+    return pairs
 
 
 def parse_result(text: str) -> Result:

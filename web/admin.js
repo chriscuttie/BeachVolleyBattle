@@ -232,6 +232,7 @@ function runningView(rnd) {
       extras.length ? el("p", { class: "extra" }, extras) : null),
     rnd.matches.map((m) => matchBox(m, true)),
     el("p", { class: "rules" }, "Resultate: Satz 1 und 2 bis 21, Satz 3 bis 15 (nur bei 1:1), immer 2 Punkte Abstand. "
+      + "Erst ein oder zwei Sätze eingetragen = Zwischenstand (erscheint auf der Anzeige, zählt noch nicht). "
       + "„tauschen“ bei zwei Teams = Teams tauschen."));
 }
 
@@ -247,7 +248,7 @@ function matchBox(m, current) {
   const r = m.result;
   const isEditing = !r || editing === m.id;
   const winner = r ? (r.sets_a > r.sets_b ? 0 : 1) : null;
-  const sets = (r && r.set_scores) || [];
+  const sets = (r && r.set_scores) || m.live || [];
   if (isEditing && !scoreDrafts[m.id]) {
     scoreDrafts[m.id] = [0, 1].map((side) => [0, 1, 2].map((i) => (sets[i] ? String(sets[i][side]) : "")));
   }
@@ -302,8 +303,11 @@ function matchBox(m, current) {
         onclick: () => { if (confirm("Resultat löschen?")) { delete scoreDrafts[m.id]; act("clear_result", { match_id: m.id }); } },
       }, "Löschen"));
   }
-  const points = r ? `Punkte ${r.points[0]} : ${r.points[1]}` : current ? `Teampunkte vor der Runde ${m.strength_a} : ${m.strength_b}` : "offen";
-  return el("div", { class: "match " + (r ? "done" : "open") },
+  const live = !r && m.live ? liveInfo(m.live) : null;
+  const points = r ? `Punkte ${r.points[0]} : ${r.points[1]}`
+    : live ? `Zwischenstand ${live.a}:${live.b} Sätze – Partie läuft`
+      : current ? `Teampunkte vor der Runde ${m.strength_a} : ${m.strength_b}` : "offen";
+  return el("div", { class: "match " + (r ? "done" : live ? "live" : "open") },
     el("div", { class: "match-head" },
       el("span", { class: "court" }, current ? `Court ${m.court}` : `Runde ${m.id.match(/R(\d+)/)[1]} · Court ${m.court}`),
       el("span", { class: "points" }, points)),
@@ -335,7 +339,16 @@ function saveScores(m) {
   // Satz 3 nur mitschicken, wenn nach zwei Sätzen 1:1 steht
   const wins = parts.slice(0, 2).map((x) => { const [a, b] = x.split(":").map(Number); return a > b; });
   if (parts.length === 3 && wins[0] === wins[1]) parts.pop();
-  const res = JSON.parse(bridge.api("record_result", JSON.stringify({ match_id: m.id, result: parts.join(" ") })));
+  // Noch nicht entschieden (kein Team mit 2 Sätzen) -> als Zwischenstand speichern
+  const won = (side) => parts.filter((x) => { const [a, b] = x.split(":").map(Number); return side ? b > a : a > b; }).length;
+  const decided = Math.max(won(0), won(1)) >= 2;
+  if (!parts.length && !m.live) {
+    scoreErrors[m.id] = "Bitte mindestens einen fertigen Satz eintragen";
+    refresh();
+    return;
+  }
+  const result = decided ? parts.join(" ") : `${parts.join(" ")} läuft`.trim();
+  const res = JSON.parse(bridge.api("record_result", JSON.stringify({ match_id: m.id, result })));
   if (!res.ok) {
     scoreErrors[m.id] = res.error;
     refresh();
@@ -365,7 +378,7 @@ function swapButton(match, side) {
       swapPick = null;
       if (first.match === match && first.side === side) { renderRound(); return; }
       const rnd = runningRound();
-      const touched = rnd.matches.filter((x) => (x.id === first.match || x.id === match) && x.result);
+      const touched = rnd.matches.filter((x) => (x.id === first.match || x.id === match) && (x.result || x.live));
       if (touched.length && !confirm("Betroffene Partien haben schon Resultate, die verloren gehen. Weiter?")) {
         renderRound();
         return;

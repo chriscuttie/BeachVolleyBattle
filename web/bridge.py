@@ -103,6 +103,7 @@ def _match_json(m, before):
         "team_b": list(m.team_b),
         "strength_a": before[m.team_a[0]] + before[m.team_a[1]],
         "strength_b": before[m.team_b[0]] + before[m.team_b[1]],
+        "live": m.live,
         "result": None if r is None else {
             "sets_a": r.sets_a,
             "sets_b": r.sets_b,
@@ -184,6 +185,8 @@ def start_round(teams):
 def record_result(match_id, result):
     def fn(t):
         m = t.record_result(match_id, result)
+        if m.result is None:
+            return "Zwischenstand gespeichert" if m.live else "Zwischenstand gelöscht"
         pa, pb = match_points(m.result)
         names = lambda team: " / ".join(t.players[p].name for p in team)
         winner, loser = (m.team_a, m.team_b) if pa > pb else (m.team_b, m.team_a)

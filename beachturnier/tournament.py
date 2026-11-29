@@ -14,7 +14,7 @@ from typing import Iterable, Optional, Sequence, Union
 
 from . import pairing
 from .models import Match, Player, Result, Round, TeamIds
-from .scoring import match_points, parse_result, result_from_set_scores
+from .scoring import live_sets_from_text, match_points, parse_result, result_from_set_scores, split_live
 
 ResultInput = Union[Result, str, Sequence[Sequence[int]]]
 
@@ -279,13 +279,16 @@ class Tournament:
         new_pairs = [(teams[2 * k], teams[2 * k + 1]) for k in range(len(pairings))]
         new = self._build_round(rnd.number, new_pairs, teams[-1] if bye_team else None)
 
-        old_results = {_matchup_key(m): m for m in rnd.matches if m.result}
+        old_results = {_matchup_key(m): m for m in rnd.matches if m.result or m.live}
         for m in new.matches:
             old = old_results.pop(_matchup_key(m), None)
             if old:
                 same_side = frozenset(old.team_a) == frozenset(m.team_a)
                 r = old.result
-                m.result = r if same_side else Result(r.sets_b, r.sets_a, _flip(r.set_scores))
+                if r:
+                    m.result = r if same_side else Result(r.sets_b, r.sets_a, _flip(r.set_scores))
+                if old.live:
+                    m.live = old.live if same_side else _flip(old.live)
         if old_results and not force:
             lost = ", ".join(m.id for m in old_results.values())
             raise TournamentError(f"Ergebnisse von {lost} würden verloren gehen – force=True verwenden")
@@ -341,12 +344,20 @@ class Tournament:
         Geprüft wird nach Beachvolleyball-Regeln (siehe scoring.py).
         """
         match = self.match(match_id)
+        if isinstance(result, str):
+            text, live = split_live(result)
+            if live:  # Zwischenstand, z.B. "21:18 läuft"
+                match.result = None
+                match.live = live_sets_from_text(text) or None
+                return match
         match.result = _to_result(result)
+        match.live = None
         return match
 
     def clear_result(self, match_id: str) -> Match:
         match = self.match(match_id)
         match.result = None
+        match.live = None
         return match
 
     def match(self, match_id: str) -> Match:

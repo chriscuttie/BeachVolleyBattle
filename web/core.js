@@ -56,6 +56,12 @@ const doneCount = (r) => r.matches.filter((m) => m.result).length;
 const pname = (id) => (S.players.find((p) => p.id === id) || { name: "?" }).name;
 const teamName = (team) => team.map(pname).join(" / ");
 const activePlayers = () => S.players.filter((p) => p.active);
+/** Zwischenstand: gewonnene Sätze und Satzpunkte, z.B. {a: 1, b: 0, text: "21:18"} */
+const liveInfo = (sets) => ({
+  a: sets.filter(([x, y]) => x > y).length,
+  b: sets.filter(([x, y]) => y > x).length,
+  text: sets.map(([x, y]) => `${x}:${y}`).join("  "),
+});
 const resultText = (r) => (r.set_scores ? r.set_scores.map(([a, b]) => `${a}:${b}`).join("  ") : `${r.sets_a}:${r.sets_b}`);
 const ORDINAL = (n) => n + (n % 10 === 1 && n % 100 !== 11 ? "ST" : n % 10 === 2 && n % 100 !== 12 ? "ND"
   : n % 10 === 3 && n % 100 !== 13 ? "RD" : "TH");

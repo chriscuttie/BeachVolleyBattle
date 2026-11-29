@@ -51,7 +51,7 @@ Pause:    Hugo  (+2 Punkte)
 Darin läuft **derselbe Python-Code** via [Pyodide](https://pyodide.org) direkt im Browser –
 kein Server nötig, funktioniert auf Laptop, Fernseher und Handy.
 
-**Anzeige für alle Spielenden** (`https://chriscuttie.github.io/BeachVolleyBattle/` – Menüleiste oben mit Symbolen: Pokal = Punktestand, Turnierbaum = Turnier, Fernseher = Preview, Pfeil = Aktuelle Runde; Knopf VOLLBILD für den Bildschirm am Feldrand;
+**Anzeige für alle Spielenden** (`https://chriscuttie.github.io/BeachVolleyBattle/` – Menüleiste oben mit Symbolen: Pokal = Punktestand, Turnierbaum = Turnier, Pfeil = Preview, Fernseher = Aktuelle Runde; Knopf VOLLBILD für den Bildschirm am Feldrand;
 im Vollbild verschwindet die Leiste und kommt bei Mausbewegung/Antippen kurz zurück):
 
 1. **PUNKTESTAND**: Rangliste mit Avataren (Punkte, Partien, Siege-Niederlagen, Sätze, Buchholz), umschaltbar **PLAYER** / **TEAM** (siehe „Team-Wertung“).
@@ -70,7 +70,9 @@ im Vollbild verschwindet die Leiste und kommt bei Mausbewegung/Antippen kurz zur
   (zwei Spieler ohne Team antippen = neues Team, ✕ löst ein Team auf), Spieler antippen zum
   Tauschen, Runde starten (die Gegner bestimmt das System). Danach „▶ Preview auf Anzeige“.
   Resultate pro Court in einer kleinen Tabelle (Teams als Zeilen, Sätze als Spalten); Satz 3
-  wird bei 2:0 gesperrt, ungültige Resultate werden mit Erklärung abgelehnt. „tauschen“ bei zwei
+  wird bei 2:0 gesperrt, ungültige Resultate werden mit Erklärung abgelehnt. Sind erst ein oder
+  zwei Sätze eingetragen, wird ein **Zwischenstand** gespeichert: Er erscheint auf der Anzeige
+  („LIVE 1:0 · 21:18“), die Partie bleibt offen und zählt erst mit dem Endresultat. „tauschen“ bei zwei
   Teams tauscht sie; „Runde verwerfen“.
 - **Spieler**: hinzufügen (mehrere mit Komma), anwesend/abwesend, umbenennen, entfernen, Turniername.
 - **Verlauf**: abgeschlossene Runden, Resultate ändern oder löschen.
@@ -157,6 +159,7 @@ runde 1:
 ```
 
 - Resultat aus Sicht des **ersten** Teams: Punkte pro Satz, z.B. `21:18 17:21 15:12`. `-` = offen.
+  Zwischenstand einer laufenden Partie: `21:18 läuft` (nur fertige Sätze; zählt noch nicht).
   Auch Handeinträge werden nach den Beachvolleyball-Regeln geprüft (Fehler mit Zeilennummer).
 - Teams mit `/` oder `+`, Gegner mit `vs`. Spieler unter `spieler:` einzeln oder mit Komma.
 - `freilos` = Team ohne Gegner, `pause` = Spieler ohne Team; beide bekommen die Freilos-Punkte.

@@ -66,6 +66,8 @@ class Match:
     team_a: TeamIds
     team_b: TeamIds
     result: Optional[Result] = None
+    # Zwischenstand einer laufenden Partie: bereits fertige Sätze, z.B. [(21, 18)]; zählt nicht für die Rangliste
+    live: Optional[list[tuple[int, int]]] = None
 
     @property
     def finished(self) -> bool:
@@ -78,6 +80,7 @@ class Match:
             "team_a": list(self.team_a),
             "team_b": list(self.team_b),
             "result": self.result.to_dict() if self.result else None,
+            "live": [list(s) for s in self.live] if self.live else None,
         }
 
     @classmethod
@@ -88,6 +91,7 @@ class Match:
             team_a=tuple(d["team_a"]),
             team_b=tuple(d["team_b"]),
             result=Result.from_dict(d["result"]) if d.get("result") else None,
+            live=[tuple(s) for s in d["live"]] if d.get("live") else None,
         )
 
 

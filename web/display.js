@@ -95,7 +95,8 @@ function tournamentMatch(m, gameNo) {
   return el("div", { class: "t-match" + (r ? " done" : "") },
     el("div", { class: "tm-head" }, el("span", {}, `GAME ${gameNo}`), el("span", {}, `COURT ${m.court}`)),
     side(m.team_a, "a"),
-    el("div", { class: "tm-mid" }, r ? resultText(r) : "VS"),
+    el("div", { class: "tm-mid" + (!r && m.live ? " live" : "") },
+      r ? resultText(r) : m.live ? `LIVE\n${liveInfo(m.live).text}` : "VS"),
     side(m.team_b, "b"));
 }
 
@@ -125,7 +126,17 @@ function vsFrame(rnd, m, gameNo, total) {
     team(m.team_a, "a"),
     el("div", { class: "vs-center", "data-step": "vs" }, "VS"),
     team(m.team_b, "b"),
-    el("div", { class: "vs-foot" }, r ? `FINAL  ${resultText(r)}` : "FIGHT!"));
+    el("div", { class: "vs-foot" + (!r && m.live ? " live-score" : "") }, footText(m)));
+}
+
+/** Unten im VS-Bild: Endresultat, Zwischenstand oder FIGHT! */
+function footText(m) {
+  if (m.result) return `FINAL  ${resultText(m.result)}`;
+  if (m.live) {
+    const info = liveInfo(m.live);
+    return `LIVE  ${info.a}:${info.b}  ·  ${info.text}`;
+  }
+  return "FIGHT!";
 }
 
 /** Großer Schriftzug mitten im Bild (ROUND 2 / GAME 1 / VERSUS / FIGHT!). */

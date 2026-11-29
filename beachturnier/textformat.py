@@ -32,7 +32,7 @@ import re
 from typing import Optional
 
 from .models import Match, Round, TeamIds
-from .scoring import ScoringError, parse_result
+from .scoring import ScoringError, live_sets_from_text, parse_result, split_live
 from .tournament import Tournament, TournamentError
 
 HEADER = """\
@@ -40,7 +40,8 @@ HEADER = """\
 # Sie darf von Hand bearbeitet werden; das Programm liest sie vor jeder Aktion neu.
 # Achtung: eigene Kommentare (#) gehen beim nächsten Speichern durch das Programm verloren.
 #
-# Resultat aus Sicht des ersten Teams: "21:18 17:21 15:12"; "-" = offen.
+# Resultat aus Sicht des ersten Teams: "21:18 17:21 15:12"; "-" = offen;
+# Zwischenstand einer laufenden Partie: "21:18 läuft" (nur fertige Sätze, zählt noch nicht).
 # Regeln: Satz 1 und 2 bis 21, Satz 3 bis 15, immer 2 Punkte Abstand.
 # freilos = Team ohne Gegner, pause = Spieler ohne Team (beide bekommen die Freilos-Punkte).
 """
@@ -98,6 +99,8 @@ def dumps(t: Tournament) -> str:
 def _result_text(m: Match) -> str:
     r = m.result
     if r is None:
+        if m.live:
+            return " ".join(f"{a}:{b}" for a, b in m.live) + " läuft"
         return "-"
     if r.set_scores:
         return " ".join(f"{a}:{b}" for a, b in r.set_scores)
@@ -215,7 +218,8 @@ def _build_round(r: dict, by_name: dict[str, str]) -> Round:
         sides = re.split(r"\s+vs\.?\s+", body.strip(), flags=re.I)
         if len(sides) != 2:
             raise TextFormatError(line_no, raw, "Erwartet: 'Name / Name  vs  Name / Name  Resultat'")
-        tail = _RESULT_TAIL_RE.match(sides[1].strip())
+        side_b, live = split_live(sides[1])
+        tail = _RESULT_TAIL_RE.match(side_b)
         team_b_text, result_text = tail.group(1), (tail.group(2) or "").strip()
         if any(m.court == court for m in matches):
             raise TextFormatError(line_no, raw, f"Court {court} ist in dieser Runde doppelt belegt")
@@ -225,11 +229,13 @@ def _build_round(r: dict, by_name: dict[str, str]) -> Round:
             team_a=team(sides[0], line_no, raw),
             team_b=team(team_b_text, line_no, raw),
         )
-        if result_text and result_text != "-":
-            try:
+        try:
+            if live:
+                match.live = live_sets_from_text("" if result_text == "-" else result_text) or None
+            elif result_text and result_text != "-":
                 match.result = parse_result(result_text)
-            except ScoringError as e:
-                raise TextFormatError(line_no, raw, f"Resultat ungültig: {e}") from None
+        except ScoringError as e:
+            raise TextFormatError(line_no, raw, f"Resultat ungültig: {e}") from None
         matches.append(match)
 
     if not matches:
