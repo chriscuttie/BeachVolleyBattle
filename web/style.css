@@ -871,3 +871,18 @@ body.fs.ui-visible .stage-tools { opacity: .85; }
   .brow { grid-template-columns: 3.2em auto minmax(0, 1fr) 3em 3.4em 3.4em; gap: 6px; font-size: 9px; }
   .brow .c-sp, .brow .c-bh { display: none; }
 }
+
+/* Menü als Symbole */
+.nav button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 38px;
+  padding: 0;
+}
+.nav button svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.nav button:not(.active):hover { color: var(--text); }
+@media (max-width: 700px) {
+  .nav button { width: 54px; height: 36px; padding: 0; }
+}

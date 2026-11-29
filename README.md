@@ -51,7 +51,7 @@ Pause:    Hugo  (+2 Punkte)
 Darin läuft **derselbe Python-Code** via [Pyodide](https://pyodide.org) direkt im Browser –
 kein Server nötig, funktioniert auf Laptop, Fernseher und Handy.
 
-**Anzeige für alle Spielenden** (`https://chriscuttie.github.io/BeachVolleyBattle/` – Menüleiste oben, Knopf VOLLBILD für den Bildschirm am Feldrand;
+**Anzeige für alle Spielenden** (`https://chriscuttie.github.io/BeachVolleyBattle/` – Menüleiste oben mit Symbolen: Pokal = Punktestand, Turnierbaum = Turnier, Fernseher = Preview, Pfeil = Aktuelle Runde; Knopf VOLLBILD für den Bildschirm am Feldrand;
 im Vollbild verschwindet die Leiste und kommt bei Mausbewegung/Antippen kurz zurück):
 
 1. **PUNKTESTAND**: Rangliste mit Avataren (Punkte, Partien, Siege-Niederlagen, Sätze, Buchholz), umschaltbar **PLAYER** / **TEAM** (siehe „Team-Wertung“).
