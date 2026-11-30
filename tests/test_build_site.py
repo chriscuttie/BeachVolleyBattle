@@ -22,7 +22,7 @@ class BuildSiteTest(unittest.TestCase):
             self.assertEqual(avatars, expected)
             fighters = json.loads((out / "fighters" / "index.json").read_text())
             expected = sorted(p.name for p in (ROOT / "web" / "fighters").iterdir()
-                              if p.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp", ".gif"})
+                              if p.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp", ".gif", ".mp4", ".webm"})
             self.assertEqual(fighters, expected)
 
 

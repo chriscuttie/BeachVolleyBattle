@@ -91,18 +91,22 @@ Die Bilder werden bewusst leicht verpixelt angezeigt (Retro-Look). Wer kein Bild
 automatisch ein Pixel-Gesicht. Die mitgelieferten Bilder (Anna, Ben, Carla, David, Eva, Felix,
 Gina, Hugo) sind **Platzhalter** – einfach löschen oder ersetzen.
 
-**Charakter-Vorstellung (Fighter)**: Liegt in `web/fighters/` ein Bild mit dem Spielernamen
-(z.B. `Ben.jpg`), wird der Spieler in der PREVIEW vor dem VS-Bild mit einer kurzen animierten
-Intro-Sequenz vorgestellt (Bild rauscht ins Bild, Blitz, Speed-Lines, Name mit Teamfarbe).
-Spieler ohne Fighter-Bild erscheinen wie bisher direkt im VS-Bild. Neues Bild vorbereiten:
+**Charakter-Vorstellung (Fighter)**: Liegt in `web/fighters/` eine Datei mit dem Spielernamen
+(z.B. `Ben.jpg`, `Ben.gif` oder `Ben.mp4`), wird der Spieler in der PREVIEW vor dem VS-Bild mit
+einer kurzen Intro-Sequenz vorgestellt (fliegt herein, Blitz, Kampfhaltung, Aura, Funken, Name
+in Teamfarbe). Erlaubt sind Standbilder (jpg, png), **animierte GIF/WebP** und **Videos**
+(mp4, webm; laufen stumm in Schleife). Spieler ohne Fighter-Datei erscheinen wie bisher direkt
+im VS-Bild. Neue Datei vorbereiten:
 
     pip install pillow
-    python3 tools/prepare_fighter.py pfad/zum/bild.jpg "Spielername" --focus 0.5,0.35 --zoom 1.5
+    python3 tools/prepare_fighter.py pfad/zum/bild.gif "Spielername" --focus 0.5,0.35 --zoom 1.5
 
-Das legt `web/fighters/Spielername.jpg` (verkleinert) und gleich passend
-`web/avatars/Spielername.jpg` (quadratischer Porträt-Ausschnitt) an. `--focus X,Y` = Position
+Standbilder werden zu `web/fighters/Spielername.jpg`; animierte GIFs und Videos zu
+`Spielername.mp4` (braucht [ffmpeg](https://ffmpeg.org), viel kleiner als GIF) bzw. ohne ffmpeg zu
+einem animierten `Spielername.webp`. Dazu entsteht `web/avatars/Spielername.jpg`
+(quadratischer Porträt-Ausschnitt aus dem ersten Bild). `--focus X,Y` = Position
 des Kopfes im Bild (0..1 von links/oben), `--zoom` schneidet das Porträt enger zu.
-Ideal: Hochformat, Figur gross und scharf, Kopf im oberen Drittel. Ben/Hugo/David/Felix sind
+Ideal: Hochformat, Figur gross und scharf, Kopf im oberen Drittel, Animation 2–4 s. Ben/Hugo/David/Felix sind
 Beispiel-Charaktere – Dateien einfach auf die echten Spielernamen umbenennen.
 
 Die Turnierdatei liegt im `localStorage` des Browsers, also **nur auf diesem Gerät**.
@@ -256,8 +260,8 @@ gelöscht (`clear_result`) werden; die Rangliste wird immer aus allen Ergebnisse
 | `beachturnier/cli.py` | Text-UI (Start: `python3 turnier.py`) |
 | `web/` | Anzeige (`index.html`, `app.js`, `display.js`, `style.css`), Admin-Tool (`admin.html`, `admin.js`, `admin.css`), gemeinsam: `core.js`, `bridge.py` (Schnittstelle zum Python-Backend) |
 | `web/avatars/` | Avatar-Bilder (Dateiname = Spielername) |
-| `web/fighters/` | Charakterbilder für die Intro-Sequenz in der PREVIEW (Dateiname = Spielername) |
-| `tools/prepare_fighter.py` | Bereitet ein Bild als Fighter + Avatar vor |
+| `web/fighters/` | Charakterbilder/-animationen für die Intro-Sequenz in der PREVIEW (Dateiname = Spielername) |
+| `tools/prepare_fighter.py` | Bereitet ein Bild, GIF oder Video als Fighter + Avatar vor |
 | `tools/build_site.py` | Baut die Webseite nach `_site/` (inkl. Avatar- und Fighter-Liste) |
 | `beachturnier/storage.py` | Turnierdatei atomar speichern/laden |
 

@@ -13,6 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "_site"
 AVATAR_TYPES = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
+FIGHTER_TYPES = AVATAR_TYPES | {".mp4", ".webm"}  # Fighter dürfen auch Videos sein
 
 shutil.rmtree(OUT, ignore_errors=True)
 shutil.copytree(ROOT / "web", OUT)
@@ -27,7 +28,7 @@ counts = {}
 for folder in ("avatars", "fighters"):
     target = OUT / folder
     target.mkdir(exist_ok=True)
-    images = sorted(p.name for p in target.iterdir() if p.suffix.lower() in AVATAR_TYPES)
+    images = sorted(p.name for p in target.iterdir() if p.suffix.lower() in (FIGHTER_TYPES if folder == "fighters" else AVATAR_TYPES))
     (target / "index.json").write_text(json.dumps(images, ensure_ascii=False))
     counts[folder] = len(images)
 

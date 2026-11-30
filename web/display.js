@@ -204,14 +204,36 @@ async function startPreview() {
 }
 
 /**
- * Charakter-Vorstellung im Vollbild (ca. 2.6 s): Das Bild rast mit Speed-Lines von der Teamseite
- * herein, Aufprall mit Blitz und Wackeln, langsamer Kamera-Zoom, der Name knallt dazu.
+ * Charakter-Vorstellung im Vollbild (ca. 3 s): Das Bild rast mit Speed-Lines von der Teamseite
+ * herein, Aufprall mit Blitz und Wackeln, dann Kampfhaltung (Atmen/Wippen), Aura, Funken und
+ * Kamerafahrt; der Name knallt dazu. Fighter dürfen Standbilder, animierte GIF/WebP oder Videos sein.
  */
+const isVideo = (url) => /\.(mp4|webm)$/i.test(url);
+
+function fighterMedia(url, cls) {
+  if (!isVideo(url)) return el("img", { class: cls, src: url, alt: "" });
+  const v = el("video", { class: cls, src: url, autoplay: true, loop: true, playsinline: true, preload: "auto" });
+  v.muted = true; // nötig, damit der Browser automatisch abspielt
+  v.play().catch(() => {});
+  return v;
+}
+
+/** Aufsteigende Funken an zufälligen Stellen */
+function embers(count) {
+  const r = (a, b) => a + Math.random() * (b - a);
+  return Array.from({ length: count }, () => el("i", {
+    style: `--x:${r(0, 100).toFixed(1)}%;--s:${r(2, 6).toFixed(1)}px;--d:${r(.3, 1.6).toFixed(2)}s;`
+      + `--t:${r(1.1, 2.2).toFixed(2)}s;--dx:${r(-60, 60).toFixed(0)}px`,
+  }));
+}
+
 async function fighterIntro(token, stage, name, side) {
   const url = fighterUrl(name);
-  const node = el("div", { class: `fighter-intro side-${side}` },
-    el("div", { class: "fi-bg", style: `background-image:url("${url}")` }),
-    el("div", { class: "fi-img", style: `background-image:url("${url}")` }),
+  const node = el("div", { class: `fighter-intro side-${side}${isVideo(url) ? " is-video" : ""}` },
+    fighterMedia(url, "fi-bg"),
+    el("div", { class: "fi-aura" }),
+    el("div", { class: "fi-cam" }, fighterMedia(url, "fi-img")),
+    el("div", { class: "fi-embers" }, embers(28)),
     el("div", { class: "fi-lines" }),
     el("div", { class: "fi-flash" }),
     el("div", { class: "fi-name" },
@@ -222,17 +244,21 @@ async function fighterIntro(token, stage, name, side) {
   try {
     await waitFor(token, 380);
     sfx.slam();
-    await waitFor(token, 2250);
+    await waitFor(token, 1500);
+    sfx.punch(); // zweiter Kamera-Ruck
+    await waitFor(token, 1150);
   } finally {
     node.remove();
   }
 }
 
-// Bilder vorab laden, damit die Vorstellung ohne Ruckeln startet
+// Bilder/Videos vorab laden, damit die Vorstellung ohne Ruckeln startet
 function preloadFighters(rnd) {
   for (const id of rnd.matches.flatMap((m) => [...m.team_a, ...m.team_b])) {
     const url = fighterUrl(pname(id));
-    if (url) new Image().src = url;
+    if (!url) continue;
+    if (isVideo(url)) fetch(url).catch(() => {});
+    else new Image().src = url;
   }
 }
 
