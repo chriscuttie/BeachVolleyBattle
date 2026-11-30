@@ -91,6 +91,20 @@ Die Bilder werden bewusst leicht verpixelt angezeigt (Retro-Look). Wer kein Bild
 automatisch ein Pixel-Gesicht. Die mitgelieferten Bilder (Anna, Ben, Carla, David, Eva, Felix,
 Gina, Hugo) sind **Platzhalter** – einfach löschen oder ersetzen.
 
+**Charakter-Vorstellung (Fighter)**: Liegt in `web/fighters/` ein Bild mit dem Spielernamen
+(z.B. `Ben.jpg`), wird der Spieler in der PREVIEW vor dem VS-Bild mit einer kurzen animierten
+Intro-Sequenz vorgestellt (Bild rauscht ins Bild, Blitz, Speed-Lines, Name mit Teamfarbe).
+Spieler ohne Fighter-Bild erscheinen wie bisher direkt im VS-Bild. Neues Bild vorbereiten:
+
+    pip install pillow
+    python3 tools/prepare_fighter.py pfad/zum/bild.jpg "Spielername" --focus 0.5,0.35 --zoom 1.5
+
+Das legt `web/fighters/Spielername.jpg` (verkleinert) und gleich passend
+`web/avatars/Spielername.jpg` (quadratischer Porträt-Ausschnitt) an. `--focus X,Y` = Position
+des Kopfes im Bild (0..1 von links/oben), `--zoom` schneidet das Porträt enger zu.
+Ideal: Hochformat, Figur gross und scharf, Kopf im oberen Drittel. Ben/Hugo/David/Felix sind
+Beispiel-Charaktere – Dateien einfach auf die echten Spielernamen umbenennen.
+
 Die Turnierdatei liegt im `localStorage` des Browsers, also **nur auf diesem Gerät**.
 Backup über DATEI › DOWNLOAD; mit UPLOAD lässt sie sich auf einem anderen Gerät oder im
 Text-UI auf dem Laptop weiterverwenden (gleiches Format).
@@ -242,7 +256,9 @@ gelöscht (`clear_result`) werden; die Rangliste wird immer aus allen Ergebnisse
 | `beachturnier/cli.py` | Text-UI (Start: `python3 turnier.py`) |
 | `web/` | Anzeige (`index.html`, `app.js`, `display.js`, `style.css`), Admin-Tool (`admin.html`, `admin.js`, `admin.css`), gemeinsam: `core.js`, `bridge.py` (Schnittstelle zum Python-Backend) |
 | `web/avatars/` | Avatar-Bilder (Dateiname = Spielername) |
-| `tools/build_site.py` | Baut die Webseite nach `_site/` (inkl. Avatar-Liste) |
+| `web/fighters/` | Charakterbilder für die Intro-Sequenz in der PREVIEW (Dateiname = Spielername) |
+| `tools/prepare_fighter.py` | Bereitet ein Bild als Fighter + Avatar vor |
+| `tools/build_site.py` | Baut die Webseite nach `_site/` (inkl. Avatar- und Fighter-Liste) |
 | `beachturnier/storage.py` | Turnierdatei atomar speichern/laden |
 
 Tests: `python3 -m unittest discover -s tests`

@@ -1,7 +1,8 @@
 """Baut die Webseite für GitHub Pages nach _site/ (Webdateien + Python-Paket).
 
-Zusätzlich entsteht avatars/index.json mit allen Bildern aus web/avatars/,
-weil eine statische Webseite keine Ordner auflisten kann.
+Zusätzlich entstehen avatars/index.json und fighters/index.json mit allen Bildern
+aus web/avatars/ bzw. web/fighters/, weil eine statische Webseite keine Ordner
+auflisten kann.
 """
 
 import json
@@ -22,10 +23,13 @@ for name in files:
     shutil.copy(ROOT / "beachturnier" / name, pkg / name)
 (pkg / "files.json").write_text(json.dumps(files))
 
-avatars = OUT / "avatars"
-avatars.mkdir(exist_ok=True)
-images = sorted(p.name for p in avatars.iterdir() if p.suffix.lower() in AVATAR_TYPES)
-(avatars / "index.json").write_text(json.dumps(images, ensure_ascii=False))
+counts = {}
+for folder in ("avatars", "fighters"):
+    target = OUT / folder
+    target.mkdir(exist_ok=True)
+    images = sorted(p.name for p in target.iterdir() if p.suffix.lower() in AVATAR_TYPES)
+    (target / "index.json").write_text(json.dumps(images, ensure_ascii=False))
+    counts[folder] = len(images)
 
 (OUT / ".nojekyll").write_text("")
-print(f"Webseite gebaut: {OUT} ({len(files)} Python-Dateien, {len(images)} Avatare)")
+print(f"Webseite gebaut: {OUT} ({len(files)} Python-Dateien, {counts['avatars']} Avatare, {counts['fighters']} Fighter)")

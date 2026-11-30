@@ -20,6 +20,10 @@ class BuildSiteTest(unittest.TestCase):
             expected = sorted(p.name for p in (ROOT / "web" / "avatars").iterdir()
                               if p.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp", ".gif"})
             self.assertEqual(avatars, expected)
+            fighters = json.loads((out / "fighters" / "index.json").read_text())
+            expected = sorted(p.name for p in (ROOT / "web" / "fighters").iterdir()
+                              if p.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp", ".gif"})
+            self.assertEqual(fighters, expected)
 
 
 if __name__ == "__main__":

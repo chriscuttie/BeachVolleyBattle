@@ -164,6 +164,7 @@ async function startPreview() {
       el("p", {}, "Im Admin-Tool die nächste Runde einteilen, dann hier die PREVIEW abspielen.")));
     return;
   }
+  preloadFighters(rnd);
   try {
     stage.append(el("div", { class: "vs-bolt solo", "aria-hidden": "true" }));
     await waitFor(token, 500);
@@ -184,6 +185,9 @@ async function startPreview() {
           await waitFor(token, 500);
           continue;
         }
+        // Spieler mit Charakterbild (web/fighters/) bekommen vorher ihren grossen Auftritt
+        const player = { a1: m.team_a[0], a2: m.team_a[1], b1: m.team_b[0], b2: m.team_b[1] }[step];
+        if (player && fighterUrl(pname(player))) await fighterIntro(token, stage, pname(player), step[0]);
         frame.querySelector(`[data-step="${step}"]`).classList.add("on");
         sound();
         await waitFor(token, ms);
@@ -196,6 +200,39 @@ async function startPreview() {
     showView("live");
   } catch (err) {
     if (err !== CANCEL) throw err;
+  }
+}
+
+/**
+ * Charakter-Vorstellung im Vollbild (ca. 2.6 s): Das Bild rast mit Speed-Lines von der Teamseite
+ * herein, Aufprall mit Blitz und Wackeln, langsamer Kamera-Zoom, der Name knallt dazu.
+ */
+async function fighterIntro(token, stage, name, side) {
+  const url = fighterUrl(name);
+  const node = el("div", { class: `fighter-intro side-${side}` },
+    el("div", { class: "fi-bg", style: `background-image:url("${url}")` }),
+    el("div", { class: "fi-img", style: `background-image:url("${url}")` }),
+    el("div", { class: "fi-lines" }),
+    el("div", { class: "fi-flash" }),
+    el("div", { class: "fi-name" },
+      el("span", { class: "fi-team" }, side === "a" ? "TEAM BLUE" : "TEAM RED"),
+      el("span", { class: "fi-player" }, name.toUpperCase())));
+  stage.append(node);
+  sfx.whoosh();
+  try {
+    await waitFor(token, 380);
+    sfx.slam();
+    await waitFor(token, 2250);
+  } finally {
+    node.remove();
+  }
+}
+
+// Bilder vorab laden, damit die Vorstellung ohne Ruckeln startet
+function preloadFighters(rnd) {
+  for (const id of rnd.matches.flatMap((m) => [...m.team_a, ...m.team_b])) {
+    const url = fighterUrl(pname(id));
+    if (url) new Image().src = url;
   }
 }
 

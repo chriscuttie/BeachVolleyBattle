@@ -98,14 +98,21 @@ const AVATAR_PX = 72; // Fotos werden verkleinert -> Retro-Pixel-Look
 
 const normName = (name) => name.normalize("NFC").trim().toLowerCase().replace(/\s+/g, " ");
 
-async function loadAvatars() {
+// Charakterbilder für die Vorstellung in der PREVIEW liegen in web/fighters/ (gleiche Namensregel).
+const FIGHTERS = {}; // normalisierter Name -> URL
+
+async function loadImageIndex(folder, target) {
   try {
-    const files = await (await fetch("avatars/index.json", { cache: "no-cache" })).json();
-    for (const file of files) {
-      AVATARS[normName(file.replace(/\.[^.]+$/, ""))] = "avatars/" + encodeURIComponent(file);
-    }
-  } catch { /* keine Avatare -> erzeugte Pixel-Gesichter */ }
+    const files = await (await fetch(`${folder}/index.json`, { cache: "no-cache" })).json();
+    for (const file of files) target[normName(file.replace(/\.[^.]+$/, ""))] = `${folder}/` + encodeURIComponent(file);
+  } catch { /* Ordner leer oder nicht vorhanden */ }
 }
+
+async function loadAvatars() {
+  await Promise.all([loadImageIndex("avatars", AVATARS), loadImageIndex("fighters", FIGHTERS)]);
+}
+
+const fighterUrl = (name) => FIGHTERS[normName(name)] || null;
 
 function hashString(text) {
   let h = 2166136261;
