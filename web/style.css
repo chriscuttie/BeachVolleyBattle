@@ -1040,3 +1040,7 @@ body.fs.ui-visible .stage-tools { opacity: .85; }
   .fighter-intro, .fighter-intro * { animation: none !important; }
   .fi-lines, .fi-flash { display: none; }
 }
+
+/* Online-Anzeige ohne Verbindung: dezenter Hinweis, der letzte Stand bleibt sichtbar */
+.offline-badge { display: none; font-family: var(--pixel); font-size: 9px; color: #ff6a6a; border: 1px solid currentColor; padding: 3px 6px; margin-right: 6px; }
+body.offline .offline-badge { display: inline-block; animation: blink 1.2s steps(2) infinite; }

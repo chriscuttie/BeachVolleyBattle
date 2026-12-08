@@ -1,7 +1,11 @@
 // Beach Volley Battle – öffentliche Anzeige (index.html): Grundgerüst, Sound, Navigation, Vollbild.
 // Die Ansichten selbst stehen in display.js, der gemeinsame Kern in core.js.
-// Verwaltet wird das Turnier im separaten Admin-Tool (admin.html); Änderungen von dort
-// kommen über den localStorage herein, Befehle (z.B. "Preview starten") über einen BroadcastChannel.
+// Verwaltet wird das Turnier im separaten Admin-Tool (admin.html).
+//
+// Datenquelle (siehe docs/ARCHITEKTUR.md):
+//   index.html         -> online (Supabase): fertig berechneter Zustand, OHNE Python – schnell auf Handys
+//   index.html?lokal   -> Browser-Speicher wie das Admin-Tool im Modus "Lokal" (gleicher Browser, offline)
+// Steuerbefehle vom Admin-Tool (z.B. "Preview starten") kommen über einen BroadcastChannel (gleicher Browser).
 
 const STORE_SOUND = "beachturnier.sound";
 
@@ -51,18 +55,45 @@ const sfx = {
 
 // ------------------------------------------------------------------ Start
 
+const SOURCE = OnlineStore.configured && !new URLSearchParams(location.search).has("lokal") ? OnlineStore : LocalStore;
+
 async function boot() {
   loadAvatars();
   try {
-    await loadBridge();
+    if (SOURCE === OnlineStore) {
+      OnlineStore.fields = "state"; // die Anzeige braucht nur den fertigen Zustand
+      S = (await OnlineStore.load()).state || EMPTY_STATE;
+      OnlineStore.onStatus = (connected) => document.body.classList.toggle("offline", !connected);
+      OnlineStore.subscribe(({ state }) => { S = state || EMPTY_STATE; dataChanged(); });
+    } else {
+      await loadBridge((await LocalStore.load()).file);
+      readState();
+      LocalStore.subscribe(({ file }) => {
+        if (file === bridge.read_file()) return;
+        bridge.start(file);
+        readState();
+        dataChanged();
+      });
+    }
     $("#loading").textContent = "READY";
     $("#loading").classList.remove("blink");
     $("#start").hidden = false;
     $("#start").focus();
   } catch (err) {
     console.error(err);
-    $("#loading").textContent = "TILT! " + (err.message || err);
+    if (SOURCE === OnlineStore && err.offline) {
+      $("#loading").textContent = "KEINE VERBINDUNG – NEUER VERSUCH …";
+      setTimeout(boot, 5000);
+    } else {
+      $("#loading").textContent = "TILT! " + (err.message || err);
+    }
   }
+}
+
+/** Neue Daten (Admin-Tool hat gespeichert). PREVIEW/AKTUELLE RUNDE lesen S bei jedem Schritt selbst. */
+function dataChanged() {
+  if ($("#app").hidden) return;
+  if (currentView === "scores" || currentView === "tournament") renderDisplay();
 }
 
 function startGame() {
@@ -75,7 +106,7 @@ function startGame() {
 }
 
 function refresh() {
-  readState();
+  if (bridge) readState();
   renderDisplay();
 }
 
@@ -118,14 +149,7 @@ function pokeUi() {
   uiTimer = setTimeout(() => document.body.classList.remove("ui-visible"), 3000);
 }
 
-// ------------------------------------------------------------------ Verbindung zum Admin-Tool (gleicher Browser)
-
-// Turnierdatei wurde im Admin-Tool geändert -> neu einlesen (laufende PREVIEW/AKTUELLE RUNDE lesen selbst neu)
-onFileChangedElsewhere(() => {
-  if ($("#app").hidden) return;
-  readState();
-  if (currentView === "scores" || currentView === "tournament") renderDisplay();
-});
+// ------------------------------------------------------------------ Steuerbefehle vom Admin-Tool (gleicher Browser)
 
 // Befehle aus dem Admin-Tool, z.B. {view: "preview"}
 try {

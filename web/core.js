@@ -1,14 +1,13 @@
-// Beach Volley Battle – gemeinsamer Kern für Anzeige (index.html) und Admin-Tool (admin.html).
-// Lädt Python (Pyodide) mit dem Turnier-Backend aus beachturnier/ und web/bridge.py.
-// Die Turnierdatei liegt im localStorage dieses Browsers; beide Seiten lesen und schreiben sie dort.
+// Beach Volley Battle – gemeinsamer Kern für Anzeige (index.html) und Admin-Tool (admin.html):
+// Python-Backend laden, Zustand lesen, kleine Helfer, Avatare.
+// WO die Turnierdatei liegt (Browser oder online), regeln die Speicher-Module in storage/.
 
 const PYODIDE_URL = "https://cdn.jsdelivr.net/pyodide/v0.27.7/full/";
-const STORE_FILE = "beachturnier.file";
 const CHANNEL_NAME = "beachvolleybattle"; // Befehle Admin-Tool -> Anzeige (gleicher Browser)
 
 const $ = (sel) => document.querySelector(sel);
-let bridge = null;
-let S = null; // aktueller Zustand (bridge.state())
+let bridge = null; // Python-Backend (web/bridge.py), nur wenn geladen
+let S = null;      // aktueller Zustand, wie bridge.state() ihn liefert
 
 function store(key, value) {
   try { localStorage.setItem(key, value); } catch { /* privater Modus o.ä. */ }
@@ -16,9 +15,21 @@ function store(key, value) {
 function recall(key) {
   try { return localStorage.getItem(key); } catch { return null; }
 }
+function forget(key) {
+  try { localStorage.removeItem(key); } catch { /* egal */ }
+}
 
-/** Python und Backend laden; danach ist `bridge` verfügbar. */
-async function loadBridge() {
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const script = Object.assign(document.createElement("script"), { src, onload: resolve });
+    script.onerror = () => reject(new Error("Konnte nicht laden: " + src));
+    document.head.append(script);
+  });
+}
+
+/** Python (Pyodide, ~10 MB) und das Turnier-Backend laden; danach ist `bridge` verfügbar. */
+async function loadBridge(fileText) {
+  if (!window.loadPyodide) await loadScript(PYODIDE_URL + "pyodide.js");
   const py = await loadPyodide({ indexURL: PYODIDE_URL });
   const files = await (await fetch("beachturnier/files.json")).json();
   py.FS.mkdirTree("/home/pyodide/beachturnier");
@@ -29,26 +40,18 @@ async function loadBridge() {
   py.FS.writeFile("/home/pyodide/bridge.py", await (await fetch("bridge.py")).text());
   py.runPython("import sys; sys.path.insert(0, '/home/pyodide')");
   bridge = py.pyimport("bridge");
-  bridge.start(recall(STORE_FILE) || null);
+  bridge.start(fileText || null);
   return bridge;
 }
 
-/** Zustand neu lesen und die Turnierdatei im Browser sichern. */
+/** Zustand neu aus dem Backend lesen. */
 function readState() {
   S = JSON.parse(bridge.state());
-  store(STORE_FILE, bridge.read_file());
   return S;
 }
 
-/** Wird aufgerufen, wenn ein anderer Tab (z.B. das Admin-Tool) die Turnierdatei geändert hat. */
-function onFileChangedElsewhere(callback) {
-  window.addEventListener("storage", (e) => {
-    if (e.key !== STORE_FILE || !bridge || e.newValue == null) return;
-    if (e.newValue === bridge.read_file()) return;
-    bridge.start(e.newValue);
-    callback();
-  });
-}
+/** Zustand ohne Turnier (z.B. online noch nichts gespeichert). */
+const EMPTY_STATE = { name: "Beach Volley Battle", bye_points: 2, players: [], rounds: [], standings: [], team_standings: [], can_undo: false };
 
 const currentRound = () => (S && S.rounds.length ? S.rounds[S.rounds.length - 1] : null);
 const runningRound = () => { const r = currentRound(); return r && !r.finished ? r : null; };

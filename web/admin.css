@@ -246,3 +246,13 @@ input:focus, textarea:focus { outline: 2px solid var(--accent-soft); border-colo
   .players .status-toggle { font-size: 12px; padding-left: 7px; padding-right: 7px; }
   .players td.actions-cell .link { font-size: 12px; }
 }
+
+/* Speicherort-Anzeige im Kopf */
+.sync { font: inherit; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 99px; border: 1px solid transparent; cursor: pointer; }
+.sync.local { color: var(--muted); background: #f3f4f6; }
+.sync.ok { color: #047857; background: #d1fae5; }
+.sync.busy { color: #1d4ed8; background: #dbeafe; }
+.sync.warn { color: #b45309; background: #fef3c7; }
+.login-card { width: min(420px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 10px; }
+.login-card h2 { margin: 0; }
+#mode-info p { margin: 6px 0; }

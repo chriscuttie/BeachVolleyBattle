@@ -10,7 +10,6 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
-  <script src="https://cdn.jsdelivr.net/pyodide/v0.27.7/full/pyodide.js"></script>
 </head>
 <body data-view="scores">
   <div class="crt" aria-hidden="true"></div>
@@ -44,6 +43,7 @@
         </button>
       </nav>
       <div class="tools">
+        <span class="offline-badge" title="Keine Verbindung – zeigt den letzten bekannten Stand">OFFLINE</span>
         <button id="fullscreen" class="icon" title="Vollbild" aria-label="Vollbild">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
         </button>
@@ -86,7 +86,10 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
+  <script src="config.js"></script>
   <script src="core.js"></script>
+  <script src="storage/local.js"></script>
+  <script src="storage/online.js"></script>
   <script src="display.js"></script>
   <script src="app.js"></script>
 </body>

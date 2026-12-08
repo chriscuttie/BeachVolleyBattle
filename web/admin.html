@@ -7,7 +7,6 @@
   <meta name="robots" content="noindex">
   <title>Beach Volley Battle – Admin</title>
   <link rel="stylesheet" href="admin.css">
-  <script src="https://cdn.jsdelivr.net/pyodide/v0.27.7/full/pyodide.js"></script>
 </head>
 <body>
   <div id="loading-screen" class="loading">
@@ -15,16 +14,32 @@
     <p id="loading-text">Turnier-Software wird geladen …</p>
   </div>
 
+  <!-- Anmeldung für den Online-Modus -->
+  <div id="login-screen" class="loading" hidden>
+    <form id="login" class="card login-card" autocomplete="on">
+      <h2>Online-Turnier – Admin-Anmeldung</h2>
+      <p class="muted small">Änderungen werden online gespeichert und erscheinen sofort auf allen Handys.</p>
+      <input id="login-email" type="email" placeholder="E-Mail" autocomplete="username" required>
+      <input id="login-password" type="password" placeholder="Passwort" autocomplete="current-password" required>
+      <p id="login-msg" class="file-msg err"></p>
+      <div class="actions">
+        <button class="btn primary" type="submit">Anmelden</button>
+        <button class="btn" type="button" id="login-local">Stattdessen lokal arbeiten</button>
+      </div>
+    </form>
+  </div>
+
   <div id="app" hidden>
     <header class="top">
       <div class="title">
         <strong id="tournament-title">Beach Volley Battle</strong>
         <span class="badge">Admin</span>
+        <button id="sync" class="sync" title="Speicherort – Details im Tab Datei"></button>
       </div>
       <div id="status" class="status"></div>
       <div class="top-actions">
         <button id="undo" class="btn" title="Letzte Aktion rückgängig machen">↶ Rückgängig</button>
-        <a class="btn" href="./" target="beachvolleybattle-display" rel="noopener">Anzeige öffnen ↗</a>
+        <a id="open-display" class="btn" href="./" target="beachvolleybattle-display" rel="noopener">Anzeige öffnen ↗</a>
       </div>
     </header>
 
@@ -70,6 +85,14 @@
       <!-- Datei -->
       <section id="tab-file" hidden>
         <div class="card">
+          <div class="card-head"><h2>Speicherort</h2></div>
+          <div class="segmented" id="mode-switch">
+            <button data-mode="local">Lokal</button>
+            <button data-mode="online">Online</button>
+          </div>
+          <div id="mode-info"></div>
+        </div>
+        <div class="card">
           <div class="card-head">
             <h2>Turnierdatei</h2>
             <span class="muted">einzige Quelle der Wahrheit · von Hand bearbeitbar</span>
@@ -83,7 +106,7 @@
             <input id="file-upload" type="file" accept=".txt,text/plain" hidden>
             <button class="btn danger" id="file-new">Neues Turnier</button>
           </div>
-          <p class="muted small">Die Daten liegen nur in diesem Browser. Regelmässig herunterladen als Backup.</p>
+          <p class="muted small">Regelmässig herunterladen als Backup – die Datei funktioniert in beiden Modi und im Text-UI.</p>
         </div>
       </section>
     </main>
@@ -91,7 +114,10 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
+  <script src="config.js"></script>
   <script src="core.js"></script>
+  <script src="storage/local.js"></script>
+  <script src="storage/online.js"></script>
   <script src="admin.js"></script>
 </body>
 </html>

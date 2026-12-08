@@ -1,6 +1,8 @@
 // Beach Volley Battle – Admin-Tool (admin.html): Runden einteilen, Resultate, Spieler, Turnierdatei.
-// Schlicht und funktional; die öffentliche Anzeige (index.html) liest dieselbe Turnierdatei
-// aus dem localStorage und bekommt Befehle über einen BroadcastChannel.
+// Schlicht und funktional. Das Python-Backend (bridge) hält die Turnierdatei; nach jeder Änderung
+// wird sie gespeichert – je nach Modus im Browser (LocalStore) oder online (OnlineStore),
+// siehe "Speicherort" unten und docs/ARCHITEKTUR.md. Die Anzeige bekommt Befehle über einen
+// BroadcastChannel (gleicher Browser).
 
 const STORE_TAB = "beachturnier.admin.tab";
 const TABS = ["round", "players", "history", "file"];
@@ -21,26 +23,249 @@ try { channel = new BroadcastChannel(CHANNEL_NAME); } catch { /* nicht unterstü
 
 async function boot() {
   try {
-    await loadBridge();
+    await loadBridge(null);
   } catch (err) {
     console.error(err);
     $("#loading-text").textContent = "Fehler beim Laden: " + (err.message || err);
     return;
   }
   $("#loading-screen").hidden = true;
+  if (MODE === "online" && !OnlineStore.session) { showLogin(); return; }
+  await (MODE === "online" ? enterOnline() : enterLocal());
+  showApp();
+}
+
+function showApp() {
+  $("#login-screen").hidden = true;
   $("#app").hidden = false;
   refresh();
   const saved = recall(STORE_TAB);
   showTab(S.players.length < 4 ? "players" : TABS.includes(saved) ? saved : "round");
 }
 
+/** Nach jeder Änderung: Zustand lesen, speichern, alles neu zeichnen. */
 function refresh() {
   readState();
+  persist();
   renderStatus();
+  renderSync();
   renderRound();
   renderPlayers();
   renderHistory();
   $("#undo").disabled = !S.can_undo;
+}
+
+// ------------------------------------------------------------------ Speicherort (Lokal / Online)
+
+const STORE_MODE = "beachturnier.admin.mode";
+const ONLINE_CACHE = "beachturnier.online.cache"; // {file, version, pending}: weiterarbeiten ohne Netz
+let MODE = recall(STORE_MODE) === "online" && OnlineStore.configured ? "online" : "local";
+let savedFile = null;  // zuletzt erfolgreich gespeicherter Stand
+let pending = false;   // online: Änderung noch nicht hochgeladen
+let saving = false;
+let connected = true;
+
+function enterLocal() {
+  MODE = "local";
+  store(STORE_MODE, MODE);
+  return LocalStore.load().then(({ file }) => adopt(file));
+}
+
+async function enterOnline() {
+  MODE = "online";
+  store(STORE_MODE, MODE);
+  OnlineStore.fields = "file";
+  let cache = null;
+  try { cache = JSON.parse(recall(ONLINE_CACHE)); } catch { /* kein Cache */ }
+  try {
+    const { file } = await OnlineStore.load();
+    connected = true;
+    if (cache && cache.pending && cache.version === OnlineStore.version) {
+      adopt(cache.file, { pending: true }); // offline gemachte Änderungen, online seither unverändert
+    } else {
+      adopt(file); // leer online -> neues Turnier, wird erst bei der ersten Änderung hochgeladen
+    }
+  } catch (err) {
+    if (!err.offline || !cache) throw err;
+    connected = false;  // ohne Netz mit dem letzten Stand weiterarbeiten
+    OnlineStore.version = cache.version;
+    adopt(cache.file, { pending: cache.pending });
+    toast("Keine Verbindung – du arbeitest mit dem letzten Stand, Änderungen werden nachgeholt", "err");
+  }
+}
+
+/** Turnierdatei übernehmen (geladen oder von anderswo geändert) und als gespeichert markieren. */
+function adopt(file, { pending: isPending = false } = {}) {
+  bridge.start(file || null);
+  savedFile = isPending ? null : bridge.read_file();
+  pending = isPending;
+  draft = null;
+  clearScoreDrafts();
+  if (!$("#app").hidden) refresh(); else { readState(); persist(); }
+}
+
+/** Speichert, wenn sich die Datei seit dem letzten Speichern geändert hat. */
+async function persist() {
+  const file = bridge.read_file();
+  if (file === savedFile) return;
+  if (MODE === "local") {
+    await LocalStore.save(file);
+    savedFile = file;
+    return;
+  }
+  pending = true;
+  cacheOnline(file);
+  if (S.error) return; // fehlerhafte Datei nicht veröffentlichen – erst im Tab Datei korrigieren
+  if (saving) return; // läuft schon; danach wird nochmals verglichen
+  saving = true;
+  renderSync();
+  const res = await OnlineStore.save(file, S);
+  saving = false;
+  connected = !res.offline;
+  if (res.ok) {
+    savedFile = file;
+    pending = bridge.read_file() !== file;
+    cacheOnline(bridge.read_file());
+    if (pending) persist();
+  } else if (res.conflict) {
+    await resolveConflict();
+  } else if (!res.offline) {
+    toast(res.error, "err");
+    if (!OnlineStore.session) showLogin();
+  }
+  renderSync();
+}
+
+function cacheOnline(file) {
+  store(ONLINE_CACHE, JSON.stringify({ file, version: OnlineStore.version, pending }));
+}
+
+/** Jemand anderes hat online gespeichert, während hier eine Änderung offen war. */
+async function resolveConflict() {
+  let remote;
+  try { remote = await OnlineStore.load(); } catch { return; } // offline: später nochmals
+  const mine = bridge.read_file();
+  if (remote.file === mine) { savedFile = mine; pending = false; cacheOnline(mine); return; }
+  const keepMine = confirm("Das Online-Turnier wurde inzwischen auf einem anderen Gerät geändert.\n\n"
+    + "OK = DEINE Version hochladen (die andere Änderung geht verloren)\n"
+    + "Abbrechen = die ONLINE-Version übernehmen (deine letzte Änderung geht verloren)");
+  if (keepMine) {
+    savedFile = null;
+    persist(); // OnlineStore.version ist jetzt die aktuelle -> speichern klappt
+  } else {
+    adopt(remote.file);
+    toast("Online-Version übernommen");
+  }
+}
+
+// Offline gemachte Änderungen regelmässig nachholen
+setInterval(() => { if (MODE === "online" && pending && !saving && bridge) persist(); }, 5000);
+
+// Änderungen von anderswo übernehmen (online: anderes Gerät; lokal: anderer Tab im selben Browser)
+OnlineStore.onStatus = (ok) => { if (ok !== connected) { connected = ok; renderSync(); } };
+if (OnlineStore.configured) {
+  OnlineStore.subscribe(({ file }) => {
+    if (MODE !== "online" || !bridge || $("#app").hidden) return false;
+    if (pending || saving) return false; // eigene Änderung offen -> beim Speichern gibt es einen Konflikt-Dialog
+    if (file !== bridge.read_file()) { adopt(file); toast("Änderung von einem anderen Gerät übernommen"); }
+    return true;
+  });
+}
+LocalStore.subscribe(({ file }) => {
+  if (MODE === "local" && bridge && file !== bridge.read_file()) adopt(file);
+});
+
+async function switchMode(target) {
+  if (target === MODE) return;
+  if (target === "local") {
+    await enterLocal();
+    toast("Lokal: Daten nur in diesem Browser");
+    return;
+  }
+  if (!OnlineStore.configured) { toast("Online-Speicher ist nicht eingerichtet (web/config.js)", "err"); return; }
+  if (!OnlineStore.session) { showLogin(); return; }
+  await goOnline();
+}
+
+/** Nach Anmeldung bzw. Umschalten: online laden; ist online noch nichts, das aktuelle Turnier anbieten. */
+async function goOnline() {
+  const before = bridge.read_file();
+  const hadPlayers = S && S.players && S.players.length > 0;
+  try {
+    await enterOnline();
+  } catch (err) {
+    toast(err.message, "err");
+    return;
+  }
+  if (OnlineStore.version === 0 && hadPlayers
+      && confirm("Online ist noch kein Turnier gespeichert. Das aktuelle (lokale) Turnier hochladen?")) {
+    bridge.write_file(before);
+    savedFile = null;
+  }
+  const empty = OnlineStore.version === 0 && savedFile !== null;
+  if ($("#app").hidden) showApp(); else refresh();
+  toast(empty ? "Online ist noch leer – neues Turnier" : OnlineStore.version === 0 ? "Turnier wird hochgeladen" : "Online-Turnier geladen");
+}
+
+function showLogin() {
+  $("#app").hidden = true;
+  $("#login-screen").hidden = false;
+  $("#login-msg").textContent = "";
+  $("#login-email").value = $("#login-email").value || (OnlineStore.session && OnlineStore.session.email) || "";
+  ($("#login-email").value ? $("#login-password") : $("#login-email")).focus();
+}
+
+async function login(e) {
+  e.preventDefault();
+  const msg = $("#login-msg");
+  msg.textContent = "Anmelden …";
+  try {
+    await OnlineStore.signIn($("#login-email").value.trim(), $("#login-password").value);
+    $("#login-password").value = "";
+    msg.textContent = "";
+    await goOnline();
+  } catch (err) {
+    msg.textContent = err.message;
+  }
+}
+
+function logout() {
+  OnlineStore.signOut();
+  enterLocal().then(() => { toast("Abgemeldet – weiter im Modus Lokal"); refresh(); });
+}
+
+function renderSync() {
+  const btn = $("#sync");
+  const [label, cls] = MODE === "local" ? ["Lokal", "local"]
+    : !connected ? ["Online · keine Verbindung", "warn"]
+    : pending && S && S.error ? ["Online · Datei fehlerhaft, nicht gespeichert", "warn"]
+    : saving || pending ? ["Online · speichert …", "busy"]
+    : ["Online · gespeichert", "ok"];
+  btn.textContent = label;
+  btn.className = "sync " + cls;
+  $("#open-display").href = MODE === "local" ? "./?lokal" : "./";
+  renderModeInfo();
+}
+
+function renderModeInfo() {
+  document.querySelectorAll("#mode-switch button").forEach((b) => b.classList.toggle("on", b.dataset.mode === MODE));
+  const box = $("#mode-info");
+  const displayUrl = new URL(MODE === "local" ? "./?lokal" : "./", location.href).href;
+  if (MODE === "local") {
+    box.replaceChildren(el("p", { class: "muted small" },
+      "Die Turnierdatei liegt nur in diesem Browser. Die Anzeige muss im selben Browser laufen: ",
+      el("a", { href: displayUrl, target: "beachvolleybattle-display" }, displayUrl),
+      ". Funktioniert ohne Online-Konto."));
+    return;
+  }
+  const s = OnlineStore.session;
+  box.replaceChildren(
+    el("p", { class: "small" }, "Link für alle Handys: ", el("a", { href: displayUrl, target: "_blank" }, displayUrl), " ",
+      el("button", { class: "link", onclick: () => navigator.clipboard.writeText(displayUrl).then(() => toast("Link kopiert")) }, "kopieren")),
+    el("p", { class: "muted small" }, `Angemeldet als ${s && s.email ? s.email : "Admin"} · `,
+      el("button", { class: "link", onclick: logout }, "Abmelden")),
+    el("p", { class: "muted small" }, "Jede Änderung wird sofort online gespeichert. Ohne Netz arbeitest du weiter; "
+      + "die Änderungen werden nachgeholt, sobald die Verbindung zurück ist."));
 }
 
 /** Aktion im Backend ausführen; Fehler/Erfolg als Hinweis, danach neu zeichnen. */
@@ -529,7 +754,8 @@ function upload(file) {
 }
 
 function newTournament() {
-  if (!confirm("Neues Turnier starten? Die aktuelle Turnierdatei wird gelöscht (vorher herunterladen als Backup!).")) return;
+  const where = MODE === "online" ? "Das Online-Turnier wird für alle gelöscht" : "Die aktuelle Turnierdatei wird gelöscht";
+  if (!confirm(`Neues Turnier starten? ${where} (vorher herunterladen als Backup!).`)) return;
   bridge.start(null);
   draft = null;
   clearScoreDrafts();
@@ -553,7 +779,9 @@ $("#file-save").addEventListener("click", saveFile);
 $("#file-download").addEventListener("click", download);
 $("#file-upload").addEventListener("change", (e) => e.target.files[0] && upload(e.target.files[0]));
 $("#file-new").addEventListener("click", newTournament);
-// Zweites Admin-Fenster im selben Browser hat geändert -> übernehmen
-onFileChangedElsewhere(() => { draft = null; clearScoreDrafts(); refresh(); });
+$("#login").addEventListener("submit", login);
+$("#login-local").addEventListener("click", () => enterLocal().then(showApp));
+$("#sync").addEventListener("click", () => showTab("file"));
+document.querySelectorAll("#mode-switch button").forEach((b) => b.addEventListener("click", () => switchMode(b.dataset.mode)));
 
 boot();

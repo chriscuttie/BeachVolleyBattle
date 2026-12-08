@@ -50,8 +50,8 @@ Pause:    Hugo  (+2 Punkte)
 ## Anzeige im Browser (GitHub Pages)
 
 `web/` enthält eine Webseite im Look eines 16-Bit-Prügelspiels (dunkel, Gold, Feuer, Blitz).
-Darin läuft **derselbe Python-Code** via [Pyodide](https://pyodide.org) direkt im Browser –
-kein Server nötig, funktioniert auf Laptop, Fernseher und Handy.
+Im Admin-Tool läuft **derselbe Python-Code** via [Pyodide](https://pyodide.org) direkt im Browser.
+Die Turnierdaten liegen wahlweise nur im Browser oder online (siehe „Speicherort“).
 
 **Anzeige für alle Spielenden** (`https://chriscuttie.github.io/BeachVolleyBattle/` – Menüleiste oben mit Symbolen: Pokal = Punktestand, Turnierbaum = Turnier, Pfeil = Preview, Fernseher = Aktuelle Runde; Knopf VOLLBILD für den Bildschirm am Feldrand;
 im Vollbild verschwindet die Leiste und kommt bei Mausbewegung/Antippen kurz zurück):
@@ -82,10 +82,21 @@ im Vollbild verschwindet die Leiste und kommt bei Mausbewegung/Antippen kurz zur
 - **Datei**: die Turnierdatei, direkt bearbeitbar, herunter-/hochladen, neues Turnier.
 - Oben: Status, **Rückgängig**, **Anzeige öffnen**.
 
-**Zusammenspiel Admin-Tool ↔ Anzeige:** Beide lesen dieselbe Turnierdatei aus dem Speicher des
-Browsers. Das funktioniert daher nur **im selben Browser auf demselben Gerät** – z.B. Laptop mit
-Admin-Tool in einem Fenster und Anzeige im anderen (auf dem Fernseher). Änderungen erscheinen dort
-sofort; „Preview auf Anzeige“ / „Aktuelle Runde auf Anzeige“ schalten die Anzeige um.
+**Speicherort – Lokal oder Online** (Admin-Tool › Datei › Speicherort, oben im Kopf sichtbar):
+
+| | **Online** (empfohlen am Turnier) | **Lokal** |
+|---|---|---|
+| Turnierdatei liegt | bei Supabase (Internet) | nur in diesem Browser |
+| Anzeige | `…/BeachVolleyBattle/` – auf **jedem Handy**, live, ohne Python (lädt in 1–2 s) | `…/BeachVolleyBattle/?lokal` – nur **im selben Browser** wie das Admin-Tool |
+| Admin | mit E-Mail + Passwort anmelden | ohne Konto |
+| Ohne Netz | Admin arbeitet weiter, Änderungen werden nachgeholt; Handys zeigen „OFFLINE“ und den letzten Stand | geht, solange die Seite geladen ist |
+
+- Wechsel zu Online: Ist online noch nichts gespeichert, bietet das Admin-Tool an, das aktuelle
+  lokale Turnier hochzuladen. Lokale Daten bleiben im Modus Lokal erhalten.
+- Ändert ein zweites Admin-Gerät gleichzeitig etwas, fragt das Admin-Tool, welche Version gilt.
+- „Preview auf Anzeige“ / „Aktuelle Runde auf Anzeige“ steuern die Anzeige, die **im selben
+  Browser** offen ist (z.B. Laptop am Fernseher) – in beiden Modi.
+- Einrichtung (einmalig): [supabase/README.md](supabase/README.md).
 
 **Avatare**: Bilder in den Ordner `web/avatars/` legen, Dateiname = Spielername wie im System,
 z.B. `Anna.jpg` oder `Anna Lena.png` (Gross-/Kleinschreibung egal; jpg, png, webp, gif).
@@ -132,31 +143,6 @@ python3 -m http.server -d _site 8000     # dann http://localhost:8000 öffnen
 **Veröffentlichen:** Der Workflow `.github/workflows/pages.yml` führt bei jedem Push auf `main`
 die Tests aus und veröffentlicht danach die Seite. Einmalig im Repository auf GitHub:
 *Settings › Pages › Build and deployment › Source: GitHub Actions*.
-
-## Programmierschnittstelle (Python)
-
-```python
-from beachturnier import Tournament, save, load
-
-t = Tournament("Sommer-Beachturnier", bye_points=2)
-anna = t.add_player("Anna"); ben = t.add_player("Ben")          # -> ids p1, p2, ...
-
-# vor jeder Runde: Teams festlegen (oder t.suggest_teams() verwenden)
-rnd = t.start_round([("p1", "p2"), ("p3", "p4"), ("p5", "p6"), ("p7", "p8")])
-for m in rnd.matches:
-    print(m.id, m.court, m.team_a, m.team_b)                      # z.B. "R1-C1"
-
-# nach jeder Partie: Ergebnis aus Sicht von team_a
-t.record_result("R1-C1", "21:18 17:21 15:12")     # Punkte pro Satz (Beachvolleyball-Regeln)
-t.record_result("R1-C2", "21:15 21:19")
-t.record_result("R1-C2", "19:21 15:21")           # Korrektur: einfach neu eintragen
-
-t.standings()          # Rangliste (Liste von Standing, .to_dict() für JSON)
-save(t, "turnier.txt"); t = load("turnier.txt")   # siehe "Turnierdatei"
-```
-
-Die nächste Runde kann erst gestartet werden, wenn alle Partien der aktuellen Runde ein Ergebnis haben.
-`python3 example.py` zeigt einen kompletten Durchlauf.
 
 ## Turnierdatei – die einzige Quelle der Wahrheit
 
@@ -263,22 +249,7 @@ setzt aus (bekommt `bye_points`). Übersteuerte Runden sind mit `round.manual = 
 gelöscht (`clear_result`) werden; die Rangliste wird immer aus allen Ergebnissen neu berechnet.
 `cancel_round()` verwirft die letzte Runde (z.B. um die Teams neu einzuteilen).
 
-## Struktur
+## Für Entwickler (und KIs)
 
-| Datei | Inhalt |
-|---|---|
-| `beachturnier/models.py` | Datenklassen Player, Match, Result, Round (JSON-serialisierbar) |
-| `beachturnier/scoring.py` | Ergebnis-Validierung, Text-Parser, Punktetabelle |
-| `beachturnier/pairing.py` | Minimum-Cost-Matching (exakt + Näherung), Freilos-Auswahl |
-| `beachturnier/tournament.py` | `Tournament`: die zentrale API für ein späteres UI |
-| `beachturnier/textformat.py` | Textformat der Turnierdatei (lesen/schreiben, Fehlermeldungen mit Zeilennummer) |
-| `beachturnier/cli.py` | Text-UI (Start: `python3 turnier.py`) |
-| `web/` | Anzeige (`index.html`, `app.js`, `display.js`, `style.css`), Admin-Tool (`admin.html`, `admin.js`, `admin.css`), gemeinsam: `core.js`, `bridge.py` (Schnittstelle zum Python-Backend) |
-| `web/avatars/` | Avatar-Bilder (Dateiname = Spielername) |
-| `fighters-src/` | Rohmaterial der Charakter-Animationen, ein Ordner pro Spieler |
-| `web/fighters/` | Aufbereitete Animationen + Porträts (erzeugt von `tools/build_fighters.py`) |
-| `tools/build_fighters.py` | Macht aus `fighters-src/` die Website-Dateien in `web/fighters/` |
-| `tools/build_site.py` | Baut die Webseite nach `_site/` (inkl. Avatar- und Fighter-Liste) |
-| `beachturnier/storage.py` | Turnierdatei atomar speichern/laden |
-
-Tests: `python3 -m unittest discover -s tests`
+Aufbau, Datenfluss, Speicher-Module, Python-Schnittstelle und Tests: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md).
+Kurzregeln für KI-Assistenten: [AGENTS.md](AGENTS.md).
