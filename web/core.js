@@ -96,8 +96,9 @@ function el(tag, attrs = {}, ...children) {
 const AVATARS = {}; // normalisierter Name -> URL
 const AVATAR_PX = 72; // Fotos werden verkleinert -> Retro-Pixel-Look
 
-// Namen tolerant vergleichen: Gross/klein egal, "ö" = "oe" (Ordner "doerte" passt zu "Dörte"), Akzente egal
-const normName = (name) => name.normalize("NFC").trim().toLowerCase().replace(/\s+/g, " ")
+// Namen tolerant vergleichen: Gross/klein egal, "_" = Leerzeichen ("doc_dari" = "Doc Dari"),
+// "ö" = "oe" (Ordner "doerte" passt zu "Dörte"), Akzente egal
+const normName = (name) => name.normalize("NFC").replace(/_/g, " ").trim().toLowerCase().replace(/\s+/g, " ")
   .replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss")
   .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
