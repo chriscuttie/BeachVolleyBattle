@@ -88,26 +88,30 @@ sofort; „Preview auf Anzeige“ / „Aktuelle Runde auf Anzeige“ schalten di
 z.B. `Anna.jpg` oder `Anna Lena.png` (Gross-/Kleinschreibung egal; jpg, png, webp, gif).
 Ideal sind quadratische Porträts, mind. ca. 200×200 Pixel, Gesicht eher im oberen Teil.
 Die Bilder werden bewusst leicht verpixelt angezeigt (Retro-Look). Wer kein Bild hat, bekommt
-automatisch ein Pixel-Gesicht. Die mitgelieferten Bilder (Anna, Ben, Carla, David, Eva, Felix,
-Gina, Hugo) sind **Platzhalter** – einfach löschen oder ersetzen.
+automatisch ein Pixel-Gesicht. Die mitgelieferten Bilder (Anna, Carla, Eva,
+Gina) sind **Platzhalter** – einfach löschen oder ersetzen.
 
-**Charakter-Vorstellung (Fighter)**: Liegt in `web/fighters/` eine Datei mit dem Spielernamen
-(z.B. `Ben.jpg`, `Ben.gif` oder `Ben.mp4`), wird der Spieler in der PREVIEW vor dem VS-Bild mit
-einer kurzen Intro-Sequenz vorgestellt (fliegt herein, Blitz, Kampfhaltung, Aura, Funken, Name
-in Teamfarbe). Erlaubt sind Standbilder (jpg, png), **animierte GIF/WebP** und **Videos**
-(mp4, webm; laufen stumm in Schleife). Spieler ohne Fighter-Datei erscheinen wie bisher direkt
-im VS-Bild. Neue Datei vorbereiten:
+**Charakter-Vorstellung (Fighter)**: Jeder Spieler kann eine eigene Animation bekommen, die in
+der PREVIEW vor dem VS-Bild abgespielt wird (fliegt herein, Blitz, Aura, Funken, Name in
+Teamfarbe). Pro Spieler gibt es einen Ordner, **Ordnername = Spielername** (Gross-/Kleinschreibung
+egal, `oe` passt auch zu `ö`, z.B. `doerte` → „Dörte“):
+
+    fighters-src/jonas/original.gif     Rohmaterial (GIF, WebP, MP4 oder Bild) – wird nicht veröffentlicht
+    fighters-src/jonas/settings.json    optional: Porträt-Ausschnitt
+    web/fighters/jonas/intro.mp4        fertige Animation (erzeugt)
+    web/fighters/jonas/avatar.jpg       Porträt für VS-Bild und Punktestand (erzeugt)
+
+Neue oder geänderte Rohdateien aufbereiten (braucht Pillow und [ffmpeg](https://ffmpeg.org)):
 
     pip install pillow
-    python3 tools/prepare_fighter.py pfad/zum/bild.gif "Spielername" --focus 0.5,0.35 --zoom 1.5
+    python3 tools/build_fighters.py          # alle geänderten
+    python3 tools/build_fighters.py jonas    # nur einen
 
-Standbilder werden zu `web/fighters/Spielername.jpg`; animierte GIFs und Videos zu
-`Spielername.mp4` (braucht [ffmpeg](https://ffmpeg.org), viel kleiner als GIF) bzw. ohne ffmpeg zu
-einem animierten `Spielername.webp`. Dazu entsteht `web/avatars/Spielername.jpg`
-(quadratischer Porträt-Ausschnitt aus dem ersten Bild). `--focus X,Y` = Position
-des Kopfes im Bild (0..1 von links/oben), `--zoom` schneidet das Porträt enger zu.
-Ideal: Hochformat, Figur gross und scharf, Kopf im oberen Drittel, Animation 2–4 s. Ben/Hugo/David/Felix sind
-Beispiel-Charaktere – Dateien einfach auf die echten Spielernamen umbenennen.
+`settings.json` legt fest, welcher Ausschnitt zum Porträt wird, z.B.
+`{"frame": 4, "focus": [0.6, 0.17], "zoom": 3}`: `frame` = welches Bild der Animation,
+`focus` = Kopfposition X,Y (0..1 von links/oben), `zoom` = wie eng (1 = ganze Bildhöhe).
+Spieler ohne Fighter-Ordner bekommen ihr Bild aus `web/avatars/` bzw. ein Pixel-Gesicht und
+erscheinen ohne Intro direkt im VS-Bild.
 
 Die Turnierdatei liegt im `localStorage` des Browsers, also **nur auf diesem Gerät**.
 Backup über DATEI › DOWNLOAD; mit UPLOAD lässt sie sich auf einem anderen Gerät oder im
@@ -260,8 +264,9 @@ gelöscht (`clear_result`) werden; die Rangliste wird immer aus allen Ergebnisse
 | `beachturnier/cli.py` | Text-UI (Start: `python3 turnier.py`) |
 | `web/` | Anzeige (`index.html`, `app.js`, `display.js`, `style.css`), Admin-Tool (`admin.html`, `admin.js`, `admin.css`), gemeinsam: `core.js`, `bridge.py` (Schnittstelle zum Python-Backend) |
 | `web/avatars/` | Avatar-Bilder (Dateiname = Spielername) |
-| `web/fighters/` | Charakterbilder/-animationen für die Intro-Sequenz in der PREVIEW (Dateiname = Spielername) |
-| `tools/prepare_fighter.py` | Bereitet ein Bild, GIF oder Video als Fighter + Avatar vor |
+| `fighters-src/` | Rohmaterial der Charakter-Animationen, ein Ordner pro Spieler |
+| `web/fighters/` | Aufbereitete Animationen + Porträts (erzeugt von `tools/build_fighters.py`) |
+| `tools/build_fighters.py` | Macht aus `fighters-src/` die Website-Dateien in `web/fighters/` |
 | `tools/build_site.py` | Baut die Webseite nach `_site/` (inkl. Avatar- und Fighter-Liste) |
 | `beachturnier/storage.py` | Turnierdatei atomar speichern/laden |
 
