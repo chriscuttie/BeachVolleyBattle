@@ -13,13 +13,14 @@ class Player:
     id: str
     name: str
     active: bool = True  # inaktive Spieler (abwesend) werden nicht als "pausierend" gewertet
+    gender: Optional[str] = None  # "m", "w" oder None (unbekannt) – für Mixed-Teams
 
     def to_dict(self) -> dict:
-        return {"id": self.id, "name": self.name, "active": self.active}
+        return {"id": self.id, "name": self.name, "active": self.active, "gender": self.gender}
 
     @classmethod
     def from_dict(cls, d: dict) -> "Player":
-        return cls(id=d["id"], name=d["name"], active=d.get("active", True))
+        return cls(id=d["id"], name=d["name"], active=d.get("active", True), gender=d.get("gender"))
 
 
 @dataclass

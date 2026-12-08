@@ -9,12 +9,13 @@ app.js ruft api(name, json_args) auf und bekommt JSON zurück:
 """
 
 import json
+import re
 from pathlib import Path
 
 from beachturnier.scoring import ScoringError, match_points
 from beachturnier.storage import write_text_atomic
 from beachturnier.textformat import dumps, loads
-from beachturnier.tournament import Tournament, TournamentError
+from beachturnier.tournament import GENDER_ALIASES, Tournament, TournamentError
 
 PATH = Path("/home/pyodide/turnier.txt")
 _undo: list[tuple[str, str]] = []  # (Datei vorher, Datei nachher)
@@ -74,6 +75,7 @@ def state():
                 "id": p.id,
                 "name": p.name,
                 "active": p.active,
+                "gender": p.gender,
                 "points": by_id[p.id].points,
                 "rank": by_id[p.id].rank,
                 "played": p.id in played,
@@ -137,10 +139,24 @@ def _mutate(fn):
 
 
 def add_players(names):
+    """Namen, optional mit Geschlecht: "Anna (w)", "Ben (m)"."""
     def fn(t):
-        added = [t.add_player(n).name for n in names if n.strip()]
+        added = []
+        for raw in names:
+            name, gender = raw.strip(), None
+            m = re.fullmatch(r"(.*?)\s*\(\s*([^()]*?)\s*\)", name)
+            if m and m.group(2).lower() in GENDER_ALIASES:
+                name, gender = m.group(1), m.group(2)
+            if name:
+                player = t.add_player(name)
+                t.set_gender(player.id, gender)
+                added.append(player.name)
         return f"{len(added)} Spieler hinzugefügt"
     return _mutate(fn)
+
+
+def set_gender(player_id, gender):
+    return _mutate(lambda t: t.set_gender(player_id, gender))
 
 
 def set_active(player_id, active):
@@ -222,7 +238,7 @@ def undo():
 
 
 _API = {f.__name__: f for f in (
-    add_players, set_active, rename_player, remove_player, set_name, suggest,
+    add_players, set_active, set_gender, rename_player, remove_player, set_name, suggest,
     start_round, record_result, clear_result, swap_teams, cancel_round, undo,
 )}
 

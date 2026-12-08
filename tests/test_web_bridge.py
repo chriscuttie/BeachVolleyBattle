@@ -46,6 +46,17 @@ class BridgeTest(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertTrue(api(name, **kwargs)["ok"])
 
+    def test_gender_and_mixed_suggestion(self):
+        self.assertTrue(api("add_players", names=["Anna (w)", "Ben (m)", "Carla (Frau)", "David"])["ok"])
+        self.assertTrue(api("set_gender", player_id="p4", gender="m")["ok"])
+        self.assertFalse(api("set_gender", player_id="p4", gender="x")["ok"])
+        players = {p["name"]: p["gender"] for p in self.state()["players"]}
+        self.assertEqual(players, {"Anna": "w", "Ben": "m", "Carla": "w", "David": "m"})
+        res = api("suggest", mode="similar")
+        g = {p["id"]: p["gender"] for p in self.state()["players"]}
+        self.assertTrue(all({g[a], g[b]} == {"m", "w"} for a, b in res["teams"]))
+        self.assertIn("  Anna (w)\n", bridge.read_file())
+
     def test_errors_are_reported(self):
         self.start4()
         self.assertFalse(api("record_result", match_id="R1-C1", result="21:21")["ok"])

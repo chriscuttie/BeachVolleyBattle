@@ -102,6 +102,17 @@ class CliTest(unittest.TestCase):
         self.assertIn("von Hand geändert", self.run_cmd("undo"))
         self.assertEqual(self.t().rounds[0].matches[0].result.sets_b, 2)
 
+    def test_gender_command(self):
+        self.start()
+        self.assertIn("Anna: w", self.run_cmd("geschlecht Anna w"))
+        self.run_cmd("geschlecht m Ben, Carla")
+        text = self.path.read_text()
+        self.assertIn("  Anna (w)\n", text)
+        self.assertIn("  Carla (m)\n", text)
+        self.run_cmd("geschlecht Carla -")
+        self.assertIn("  Carla\n", self.path.read_text())
+        self.assertIn("Anna (w)", self.run_cmd("spieler"))
+
     def test_broken_file_reports_line(self):
         self.start()
         self.path.write_text(self.path.read_text().replace("Ben", "Bne", 1))

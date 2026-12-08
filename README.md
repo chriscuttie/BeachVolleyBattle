@@ -23,6 +23,8 @@ Ohne Dateinamen wird `turnier.txt` verwendet. Gibt es die Datei noch nicht, wird
 
 ```
 > spieler Anna, Ben, Carla, David, Eva, Felix, Gina, Hugo, Anna Lena
+> geschlecht w Anna, Carla, Eva, Gina, Anna Lena   # optional: für Mixed-Teams
+> geschlecht m Ben, David, Felix, Hugo
 > vorschlag zufall                   # Runde 1; danach: vorschlag / vorschlag gemischt
 > runde                              # Vorschlag übernehmen – oder: runde Anna+Ben Carla+David ...
 === Runde 1 ===
@@ -74,7 +76,8 @@ im Vollbild verschwindet die Leiste und kommt bei Mausbewegung/Antippen kurz zur
   zwei Sätze eingetragen, wird ein **Zwischenstand** gespeichert: Er erscheint auf der Anzeige
   („LIVE 1:0 · 21:18“), die Partie bleibt offen und zählt erst mit dem Endresultat. „tauschen“ bei zwei
   Teams tauscht sie; „Runde verwerfen“.
-- **Spieler**: hinzufügen (mehrere mit Komma), anwesend/abwesend, umbenennen, entfernen, Turniername.
+- **Spieler**: hinzufügen (mehrere mit Komma, Geschlecht gleich mit: `Anna (w), Ben (m)`),
+  m/w-Schalter pro Spieler, anwesend/abwesend, umbenennen, entfernen, Turniername.
 - **Verlauf**: abgeschlossene Runden, Resultate ändern oder löschen.
 - **Datei**: die Turnierdatei, direkt bearbeitbar, herunter-/hochladen, neues Turnier.
 - Oben: Status, **Rückgängig**, **Anzeige öffnen**.
@@ -167,9 +170,9 @@ turnier: Sommer-Beachturnier
 freilos-punkte: 2
 
 spieler:
-  Anna
-  Ben
-  Hugo (abwesend)
+  Anna (w)
+  Ben (m)
+  Hugo (m, abwesend)
   ...
 
 runde 1:
@@ -208,6 +211,14 @@ speichert danach. So gehen Handkorrekturen nicht verloren, auch wenn das Program
 wirklich zusammen gespielt haben, und nur die Partien, die sie zusammen gespielt haben
 (ohne Freilos-/Pausenpunkte). Reihenfolge: Punkte → Satzdifferenz → Ballpunktdifferenz →
 weniger Spiele. Teams, die öfter zusammen gespielt haben, sammeln entsprechend mehr Punkte.
+
+**Mixed-Teams**: Ist bei den Spielern m/w erfasst (Admin-Tool › Spieler, Text-UI
+`geschlecht Anna w`, oder in der Datei `Anna (w)`), bilden die automatischen Team-Vorschläge
+**so viele Mixed-Teams wie möglich** – das hat Vorrang vor allem anderen. Erst danach zählen
+Rang-Nähe (bzw. stark+schwach) und das Vermeiden wiederholter Partner. Spieler ohne Angabe
+passen zu allen. Bei ungerader Anzahl pausiert weiterhin, wer am wenigsten pausiert hat;
+bei Gleichstand jemand aus dem Geschlecht in der Überzahl. Das Admin-Tool zeigt im Entwurf
+„x von y Teams mixed“ und warnt, wenn nach Handänderungen weniger möglich wären.
 
 **Rangliste** (in dieser Reihenfolge): Punkte → Buchholz (Summe der aktuellen Punkte
 aller bisherigen Gegner) → Satzdifferenz → Ballpunktdifferenz.

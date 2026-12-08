@@ -7,9 +7,9 @@ oder sogar ganz ohne Programm weiterführen kann:
     freilos-punkte: 2
 
     spieler:
-      Anna
-      Ben
-      Hugo (abwesend)
+      Anna (w)
+      Ben (m)
+      Hugo (m, abwesend)
 
     runde 1:
       court 1:  Anna / Ben     vs  Carla / David    21:18 17:21 15:12
@@ -22,6 +22,8 @@ oder sogar ganz ohne Programm weiterführen kann:
 - Teams mit "/" oder "+" trennen, Gegner mit "vs".
 - "freilos" = Team ohne Gegner, "pause" = Spieler ohne Team. Beide bekommen die
   Freilos-Punkte; wer hier nicht steht, bekommt für die Runde nichts.
+- Hinter dem Spielernamen in Klammern optional: m/w (für Mixed-Teams) und/oder
+  "abwesend", z.B. "Hugo (m, abwesend)".
 - "#" leitet einen Kommentar ein. Einrückung und Gross-/Kleinschreibung der
   Schlüsselwörter sind egal.
 """
@@ -33,7 +35,7 @@ from typing import Optional
 
 from .models import Match, Round, TeamIds
 from .scoring import ScoringError, live_sets_from_text, parse_result, split_live
-from .tournament import Tournament, TournamentError
+from .tournament import GENDER_ALIASES, Tournament, TournamentError
 
 HEADER = """\
 # Beachturnier – diese Datei ist die einzige Quelle der Wahrheit.
@@ -44,6 +46,7 @@ HEADER = """\
 # Zwischenstand einer laufenden Partie: "21:18 läuft" (nur fertige Sätze, zählt noch nicht).
 # Regeln: Satz 1 und 2 bis 21, Satz 3 bis 15, immer 2 Punkte Abstand.
 # freilos = Team ohne Gegner, pause = Spieler ohne Team (beide bekommen die Freilos-Punkte).
+# Spieler: hinter dem Namen optional (m), (w), (abwesend) oder (m, abwesend) – m/w ergibt Mixed-Teams.
 """
 
 _SETTINGS = {
@@ -77,7 +80,8 @@ def dumps(t: Tournament) -> str:
 
     out += ["", "spieler:"]
     for p in t.players.values():
-        out.append(f"  {p.name}" + ("" if p.active else " (abwesend)"))
+        tags = [x for x in (p.gender, None if p.active else "abwesend") if x]
+        out.append(f"  {p.name}" + (f" ({', '.join(tags)})" if tags else ""))
 
     for rnd in t.rounds:
         out += ["", f"runde {rnd.number}" + (" (manuell)" if rnd.manual else "") + ":"]
@@ -117,7 +121,7 @@ def _num(x: float) -> str:
 def loads(text: str) -> Tournament:
     name = "Beachturnier"
     settings: dict = {}
-    players: list[tuple[str, bool, int, str]] = []  # (name, aktiv, zeile, rohtext)
+    players: list[tuple[str, bool, Optional[str], int, str]] = []  # (name, aktiv, m/w, zeile, rohtext)
     rounds: list[dict] = []
     section: Optional[str] = None
 
@@ -167,24 +171,32 @@ def loads(text: str) -> Tournament:
                 continue
             raise err(f"Unbekanntes Schlüsselwort '{key}'")
         if section == "spieler":
-            for entry in line.split(","):
+            for entry in re.split(r",(?![^()]*\))", line):  # Kommas in Klammern gehören zum Eintrag
                 entry = entry.strip()
-                active = True
-                if m := re.fullmatch(r"(.*?)\s*\(\s*abwesend\s*\)", entry, re.I):
-                    entry, active = m.group(1), False
+                active, gender = True, None
+                if m := re.fullmatch(r"(.*?)\s*\(([^()]*)\)", entry):
+                    entry = m.group(1)
+                    for tag in (x.strip().lower() for x in m.group(2).split(",")):
+                        if tag == "abwesend":
+                            active = False
+                        elif tag in GENDER_ALIASES:
+                            gender = GENDER_ALIASES[tag]
+                        elif tag:
+                            raise err(f"Unbekannte Angabe '{tag}' – erlaubt: m, w, abwesend")
                 if entry:
-                    players.append((entry, active, line_no, raw))
+                    players.append((entry, active, gender, line_no, raw))
             continue
         raise TextFormatError(line_no, raw, "Zeile nicht verstanden")
 
     t = Tournament(name=name, **settings)
     by_name: dict[str, str] = {}
-    for p_name, active, line_no, raw in players:
+    for p_name, active, gender, line_no, raw in players:
         try:
             player = t.add_player(p_name)
         except TournamentError as e:
             raise TextFormatError(line_no, raw, str(e)) from None
         player.active = active
+        player.gender = gender
         by_name[player.name.lower()] = player.id
 
     for r in rounds:

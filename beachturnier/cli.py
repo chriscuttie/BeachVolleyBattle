@@ -30,6 +30,8 @@ Befehle (Namen dürfen abgekürzt werden, solange eindeutig: "ann" = Anna)
                                  als Trenner, z.B. "spieler Anna Lena, Ben")
     spieler                      Alle Spieler anzeigen
     abwesend Hugo / anwesend Hugo
+    geschlecht Anna w            m oder w (für möglichst viele Mixed-Teams), "-" = entfernen
+                                 mehrere: geschlecht w Anna, Carla  /  geschlecht m Ben, Hugo
     umbenennen Ana, Anna         Namen korrigieren (alt, neu)
     entfernen Hugo               Nur wenn noch nie gespielt (sonst: abwesend)
 
@@ -168,8 +170,9 @@ class Shell(cmd.Cmd):
         if not t.players:
             self.out("Noch keine Spieler. Erfassen mit: spieler Anna Ben Carla ...")
             return
-        active = [p.name for p in t.players.values() if p.active]
-        absent = [p.name for p in t.players.values() if not p.active]
+        label = lambda p: p.name + (f" ({p.gender})" if p.gender else "")
+        active = [label(p) for p in t.players.values() if p.active]
+        absent = [label(p) for p in t.players.values() if not p.active]
         self.out(f"Aktiv ({len(active)}): {', '.join(active)}")
         if absent:
             self.out(f"Abwesend ({len(absent)}): {', '.join(absent)}")
@@ -185,6 +188,23 @@ class Shell(cmd.Cmd):
         for p in _find_players(t, arg):
             t.set_active(p.id, True)
             self.out(f"{p.name} ist wieder dabei.")
+
+    @_command(mutating=True)
+    def do_geschlecht(self, t: Tournament, arg: str) -> None:
+        words = arg.split()
+        if len(words) < 2:
+            raise TournamentError("Format: geschlecht Anna w  –  oder: geschlecht w Anna, Carla")
+        if words[0].lower() in ("m", "w", "-"):
+            gender, names = words[0], arg.split(None, 1)[1]
+        elif words[-1].lower() in ("m", "w", "-"):
+            gender, names = words[-1], arg.rsplit(None, 1)[0]
+        else:
+            raise TournamentError("Geschlecht angeben: m, w oder - (entfernen)")
+        players = _find_players(t, names)
+        for p in players:
+            t.set_gender(p.id, None if gender == "-" else gender)
+        label = {"m": "m", "w": "w", "-": "ohne Angabe"}[gender.lower()]
+        self.out(f"{', '.join(p.name for p in players)}: {label}")
 
     @_command(mutating=True)
     def do_umbenennen(self, t: Tournament, arg: str) -> None:

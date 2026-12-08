@@ -73,7 +73,7 @@ def _local_search(n: int, c: list[list[float]]) -> list[tuple[int, int]]:
     return pairs
 
 
-def pick_sit_out(ranked: Sequence, previous_sit_outs: Callable[[object], int]):
+def pick_sit_out(ranked: Sequence, previous_sit_outs: Callable[[object], object]):
     """Wählt bei ungerader Anzahl, wer aussetzt: wer bisher am seltensten
     ausgesetzt hat, bei Gleichstand der Rangletzte."""
     n = len(ranked)

@@ -21,6 +21,10 @@ ResultInput = Union[Result, str, Sequence[Sequence[int]]]
 
 # Diese Zeichen braucht das Textformat als Trennzeichen (siehe textformat.py)
 _NAME_FORBIDDEN = "/+:,#()"
+GENDER_ALIASES = {"m": "m", "mann": "m", "männlich": "m", "w": "w", "f": "w", "frau": "w", "weiblich": "w"}
+# Gleichgeschlechtliches Team kostet so viel, dass möglichst viele Mixed-Teams immer
+# Vorrang haben – vor Rang-Nähe und vor dem Vermeiden wiederholter Partner.
+MIXED_PENALTY = 1e9
 
 
 class TournamentError(ValueError):
@@ -180,6 +184,14 @@ class Tournament:
         if any(p.name.lower() == name.lower() for pid, p in self.players.items() if pid != ignore):
             raise TournamentError(f"Spieler {name!r} existiert bereits")
         return name
+
+    def set_gender(self, player_id: str, gender: Optional[str]) -> None:
+        """Geschlecht für Mixed-Teams: "m", "w" oder None (unbekannt)."""
+        gender = (gender or "").strip().lower() or None
+        gender = GENDER_ALIASES.get(gender, gender) if gender else None
+        if gender not in (None, "m", "w"):
+            raise TournamentError("Geschlecht muss 'm' oder 'w' sein")
+        self._player(player_id).gender = gender
 
     def set_active(self, player_id: str, active: bool) -> None:
         """Abwesende Spieler deaktivieren: sie bekommen kein Freilos und keine Punkte."""
@@ -460,8 +472,12 @@ class Tournament:
         mode="similar":  Spieler mit ähnlichem Rang zusammen (1+2, 3+4, ...)
         mode="balanced": Stark mit schwach (1+n, 2+(n-1), ...)
         mode="random":   Zufällig (z.B. für Runde 1), optional mit seed
-        Wiederholte Partner werden vermieden. Bei ungerader Anzahl pausiert
-        der Spieler, der bisher am seltensten ausgesetzt hat (bei Gleichstand der Rangletzte).
+        Mixed zuerst: Sind Geschlechter erfasst, entstehen so viele Mixed-Teams (m+w) wie
+        möglich; erst danach zählen Rang und Partner-Wiederholungen. Spieler ohne Angabe
+        passen zu allen. Wiederholte Partner werden vermieden. Bei ungerader Anzahl pausiert
+        der Spieler, der bisher am seltensten ausgesetzt hat; bei Gleichstand bevorzugt
+        aus dem Geschlecht, das in der Überzahl ist (damit kein Mixed-Team verloren geht),
+        dann der Rangletzte.
         Rückgabe: (teams, pausierende Spieler).
         """
         if mode not in ("similar", "balanced", "random"):
@@ -471,8 +487,13 @@ class Tournament:
             self._player(pid)
         ranked = [s for s in self.standings() if s.player_id in ids]
         resting: list[str] = []
+        gender = {pid: self.players[pid].gender for pid in ids}
         if len(ranked) % 2:
-            idx = pairing.pick_sit_out(ranked, lambda s: s.byes)
+            males = sum(gender[x.player_id] == "m" for x in ranked)
+            females = sum(gender[x.player_id] == "w" for x in ranked)
+            surplus = "m" if males > females else "w" if females > males else None
+            idx = pairing.pick_sit_out(
+                ranked, lambda s: (s.byes, 0 if surplus and gender[s.player_id] == surplus else 1))
             resting.append(ranked.pop(idx).player_id)
         if mode == "random":
             random.Random(seed).shuffle(ranked)
@@ -482,8 +503,10 @@ class Tournament:
 
         def cost(i: int, j: int) -> float:
             rank_cost = (i + j - (n - 1)) ** 2 if mode == "balanced" else (i - j) ** 2
-            repeats = history.partners[frozenset((ranked[i].player_id, ranked[j].player_id))]
-            return rank_cost + self.partner_penalty * repeats
+            a, b = ranked[i].player_id, ranked[j].player_id
+            repeats = history.partners[frozenset((a, b))]
+            same = gender[a] is not None and gender[a] == gender[b]
+            return rank_cost + self.partner_penalty * repeats + (MIXED_PENALTY if same else 0)
 
         teams = [
             (ranked[i].player_id, ranked[j].player_id) for i, j in pairing.min_cost_matching(n, cost)

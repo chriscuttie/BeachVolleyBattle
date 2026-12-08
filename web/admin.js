@@ -127,9 +127,13 @@ function setupView() {
       ? "Zwei Spieler ohne Team antippen = neues Team. Spieler im Team antippen, dann einen anderen = tauschen. ✕ löst ein Team auf."
       : "Spieler antippen, dann einen anderen = tauschen. ✕ löst ein Team auf. Die Gegner bestimmt das System beim Start."));
   if (draft) {
+    const mix = mixInfo();
+    if (mix) card.append(el("p", { class: "small mix-summary" + (mix.mixed < mix.possible ? " warn" : "") },
+      `${mix.mixed} von ${draft.teams.length} Teams mixed` + (mix.mixed < mix.possible ? ` – möglich wären ${mix.possible}` : "")));
     card.append(el("div", { class: "draft" }, draft.teams.map((team, i) => el("div", { class: "draft-team" },
       el("span", { class: "label" }, `Team ${i + 1}`),
       el("span", { class: "chips" }, team.map((id, k) => chip(id, "teams", i, k))),
+      isMixed(team) ? el("span", { class: "mix-badge", title: "Mixed-Team" }, "mixed") : null,
       el("button", { class: "icon-btn", title: "Team auflösen", onclick: () => dissolveTeam(i) }, "✕")))));
     if (draft.resting.length) {
       card.append(el("div", { class: "unassigned" },
@@ -174,6 +178,19 @@ function makeDraft(mode, silent = false) {
   if (!silent) renderRound();
 }
 
+const genderOf = (id) => (S.players.find((p) => p.id === id) || {}).gender || null;
+const isMixed = (team) => new Set(team.map(genderOf)).size === 2 && team.every(genderOf);
+
+/** Mixed-Teams im Entwurf und wie viele höchstens möglich wären (null, wenn niemand m/w hat). */
+function mixInfo() {
+  const ids = [...draft.teams.flat(), ...draft.resting];
+  const m = ids.filter((id) => genderOf(id) === "m").length;
+  const w = ids.filter((id) => genderOf(id) === "w").length;
+  if (!m && !w) return null;
+  const possible = Math.min(m, w, Math.floor(ids.length / 2));
+  return { mixed: draft.teams.filter(isMixed).length, possible };
+}
+
 /** Entwurf passt nicht mehr, wenn sich die anwesenden Spieler geändert haben. */
 function draftValid() {
   const ids = [...draft.teams.flat(), ...draft.resting].sort().join();
@@ -190,7 +207,7 @@ function dissolveTeam(i) {
 function chip(id, list, i, k) {
   const isPicked = picked && picked.list === list && picked.i === i && picked.k === k;
   return el("button", {
-    class: "chip" + (list === "resting" ? " free" : "") + (isPicked ? " picked" : ""),
+    class: "chip" + (list === "resting" ? " free" : "") + (isPicked ? " picked" : "") + (genderOf(id) ? ` g-${genderOf(id)}` : ""),
     onclick: () => {
       if (!picked) {
         picked = { list, i, k };
@@ -423,11 +440,12 @@ function renderPlayers() {
   const standings = Object.fromEntries(S.standings.map((s) => [s.player_id, s]));
   box.replaceChildren(el("table", { class: "players" },
     el("thead", {}, el("tr", {},
-      el("th", {}, "Rang"), el("th", {}, "Name"), el("th", { class: "num" }, "Punkte"),
+      el("th", { class: "hide-sm" }, "Rang"), el("th", {}, "Name"), el("th", {}, "m/w"), el("th", { class: "num" }, "Punkte"),
       el("th", { class: "num hide-sm" }, "Partien"), el("th", {}, "Status"), el("th", {}, ""))),
     el("tbody", {}, players.map((p) => el("tr", { class: p.active ? "" : "absent" },
-      el("td", {}, `${p.rank}.`),
+      el("td", { class: "hide-sm" }, `${p.rank}.`),
       el("td", { class: "name" }, p.name),
+      el("td", {}, genderToggle(p)),
       el("td", { class: "num" }, String(p.points)),
       el("td", { class: "num hide-sm" }, String(standings[p.id] ? standings[p.id].matches : 0)),
       el("td", {}, el("button", {
@@ -450,6 +468,17 @@ function renderPlayers() {
             else if (confirm(`${p.name} entfernen?`)) { draft = null; act("remove_player", { player_id: p.id }); }
           },
         }, "Entfernen")))))));
+}
+
+/** m/w-Schalter: nochmals antippen = Angabe entfernen */
+function genderToggle(p) {
+  return el("span", { class: "gender-toggle", role: "group", "aria-label": `Geschlecht von ${p.name}` },
+    [["m", "Mann"], ["w", "Frau"]].map(([g, label]) => el("button", {
+      class: p.gender === g ? `on g-${g}` : "",
+      title: p.gender === g ? `${label} – nochmals tippen zum Entfernen` : label,
+      "aria-pressed": p.gender === g ? "true" : "false",
+      onclick: () => { draft = null; act("set_gender", { player_id: p.id, gender: p.gender === g ? null : g }, { quiet: true }); },
+    }, g)));
 }
 
 function addPlayers(e) {
