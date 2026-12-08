@@ -96,10 +96,14 @@ function el(tag, attrs = {}, ...children) {
 const AVATARS = {}; // normalisierter Name -> URL
 const AVATAR_PX = 72; // Fotos werden verkleinert -> Retro-Pixel-Look
 
-const normName = (name) => name.normalize("NFC").trim().toLowerCase().replace(/\s+/g, " ");
+// Namen tolerant vergleichen: Gross/klein egal, "ö" = "oe" (Ordner "doerte" passt zu "Dörte"), Akzente egal
+const normName = (name) => name.normalize("NFC").trim().toLowerCase().replace(/\s+/g, " ")
+  .replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss")
+  .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
-// Charakterbilder für die Vorstellung in der PREVIEW liegen in web/fighters/ (gleiche Namensregel).
-const FIGHTERS = {}; // normalisierter Name -> URL
+// Charakter-Animationen für die PREVIEW: web/fighters/<Spielername>/intro.mp4 (+ avatar.jpg),
+// erzeugt von tools/build_fighters.py. Ein avatar.jpg dort hat Vorrang vor web/avatars/.
+const FIGHTERS = {}; // normalisierter Name -> URL der Intro-Animation
 
 async function loadImageIndex(folder, target) {
   try {
@@ -108,8 +112,22 @@ async function loadImageIndex(folder, target) {
   } catch { /* Ordner leer oder nicht vorhanden */ }
 }
 
+async function loadFighterIndex() {
+  try {
+    const index = await (await fetch("fighters/index.json", { cache: "no-cache" })).json();
+    for (const [player, files] of Object.entries(index)) {
+      const url = (file) => `fighters/${encodeURIComponent(player)}/${encodeURIComponent(file)}`;
+      const intro = files.find((f) => /^intro\./i.test(f));
+      const face = files.find((f) => /^avatar\./i.test(f));
+      if (intro) FIGHTERS[normName(player)] = url(intro);
+      if (face) AVATARS[normName(player)] = url(face);
+    }
+  } catch { /* keine Fighter */ }
+}
+
 async function loadAvatars() {
-  await Promise.all([loadImageIndex("avatars", AVATARS), loadImageIndex("fighters", FIGHTERS)]);
+  await loadImageIndex("avatars", AVATARS);
+  await loadFighterIndex(); // nach den Avataren: Fighter-Porträts haben Vorrang
 }
 
 const fighterUrl = (name) => FIGHTERS[normName(name)] || null;
