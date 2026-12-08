@@ -40,7 +40,8 @@ except ImportError:
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "fighters-src"
 OUT = ROOT / "web" / "fighters"
-SOURCE_NAMES = ["original.gif", "original.webp", "original.mp4", "original.webm", "original.mov",
+# Reihenfolge = Vorrang: ein nachgebessertes Video schlägt das alte GIF
+SOURCE_NAMES = ["original.mp4", "original.webm", "original.mov", "original.webp", "original.gif",
                 "original.png", "original.jpg", "original.jpeg"]
 VIDEO_TYPES = {".mp4", ".webm", ".mov"}
 UPSCALE_TO = 720   # kleine GIFs (~360 px) für grosse Bildschirme sauber hochrechnen
