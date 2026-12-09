@@ -25,6 +25,7 @@ Ohne Dateinamen wird `turnier.txt` verwendet. Gibt es die Datei noch nicht, wird
 > spieler Anna, Ben, Carla, David, Eva, Felix, Gina, Hugo, Anna Lena
 > geschlecht w Anna, Carla, Eva, Gina, Anna Lena   # optional: für Mixed-Teams
 > geschlecht m Ben, David, Felix, Hugo
+> courts Court A, Court B             # optional: nur so viele Courts wie vorhanden
 > vorschlag zufall                   # Runde 1; danach: vorschlag / vorschlag gemischt
 > runde                              # Vorschlag übernehmen – oder: runde Anna+Ben Carla+David ...
 === Runde 1 ===
@@ -77,7 +78,8 @@ im Vollbild verschwindet die Leiste und kommt bei Mausbewegung/Antippen kurz zur
   („LIVE 1:0 · 21:18“), die Partie bleibt offen und zählt erst mit dem Endresultat. „tauschen“ bei zwei
   Teams tauscht sie; „Runde verwerfen“.
 - **Spieler**: hinzufügen (mehrere mit Komma, Geschlecht gleich mit: `Anna (w), Ben (m)`),
-  m/w-Schalter pro Spieler, anwesend/abwesend, umbenennen, entfernen, Turniername.
+  m/w-Schalter pro Spieler, anwesend/abwesend, umbenennen, entfernen, Turniername,
+  **Courts** (siehe unten).
 - **Verlauf**: abgeschlossene Runden, Resultate ändern oder löschen.
 - **Datei**: die Turnierdatei, direkt bearbeitbar, herunter-/hochladen, neues Turnier.
 - Oben: Status, **Rückgängig**, **Anzeige öffnen**.
@@ -154,6 +156,7 @@ weitergeführt werden (Stift-und-Papier-tauglich).
 ```
 turnier: Sommer-Beachturnier
 freilos-punkte: 2
+courts: Court A, Court B
 
 spieler:
   Anna (w)
@@ -162,9 +165,9 @@ spieler:
   ...
 
 runde 1:
-  court 1:  Anna / Ben     vs  Carla / David    21:18 17:21 15:12
-  court 2:  Eva / Felix    vs  Gina / Hugo      21:15 21:19
-  court 3:  Ida / Jan    vs  Kurt / Lea       -
+  spiel 1 (Court A):  Anna / Ben     vs  Carla / David    21:18 17:21 15:12
+  spiel 2 (Court B):  Eva / Felix    vs  Gina / Hugo      21:15 21:19
+  spiel 3 (Court A):  Ida / Jan      vs  Kurt / Lea       -
   freilos:  Mia / Nico
   pause:    Otto
 ```
@@ -179,6 +182,9 @@ runde 1:
   dürfen dort direkt geändert werden (Teams, Gegner, Courts, `freilos`, `pause`); das Programm
   verwendet beim nächsten Befehl die Datei-Version. Wer aktiv ist, aber in der aktuellen Runde
   nirgends steht, wird bei `zeigen` mit „Achtung“ gemeldet.
+- `courts:` listet die vorhandenen Courts; `spiel 3 (Court A)` = dritte Partie, auf Court A.
+  Ohne `courts:` hat jede Partie ihren eigenen Court und die Zeile heisst `court 3:` (so wie in
+  älteren Dateien – die bleiben lesbar).
 - `(manuell)` hinter `runde N` markiert von Hand übersteuerte Paarungen (nur Info).
 - Gross-/Kleinschreibung und Einrückung sind egal, `#` leitet einen Kommentar ein.
   Eigene Kommentare gehen aber beim nächsten Speichern durch das Programm verloren.
@@ -205,6 +211,15 @@ Rang-Nähe (bzw. stark+schwach) und das Vermeiden wiederholter Partner. Spieler 
 passen zu allen. Bei ungerader Anzahl pausiert weiterhin, wer am wenigsten pausiert hat;
 bei Gleichstand jemand aus dem Geschlecht in der Überzahl. Das Admin-Tool zeigt im Entwurf
 „x von y Teams mixed“ und warnt, wenn nach Handänderungen weniger möglich wären.
+
+**Courts**: Ohne Court-Liste bekommt jede Partie ihren eigenen Court (Court 1 = stärkste
+Partie). Mit Liste (Admin-Tool › Spieler › Courts, Text-UI `courts Court A, Court B`):
+Reichen die Courts, werden sie der Reihe nach vergeben. Gibt es **weniger Courts als Partien**,
+werden die Partien **zufällig** und gleichmässig verteilt – z.B. 3 Partien auf 2 Courts: ein
+Court hat zwei Partien nacheinander. Die Reihenfolge auf einem Court folgt der Spielnummer
+(Anzeige: `COURT A #2` = zweite Partie dort; Admin-Tool: „2. von 2“). Im Admin-Tool lässt sich
+eine offene Partie per Auswahl auf einen anderen Court legen (Text-UI `court 3 B`). Wird ein
+Court aus der Liste entfernt, werden nur dessen offene Partien neu verteilt.
 
 **Rangliste** (in dieser Reihenfolge): Punkte → Buchholz (Summe der aktuellen Punkte
 aller bisherigen Gegner) → Satzdifferenz → Ballpunktdifferenz.

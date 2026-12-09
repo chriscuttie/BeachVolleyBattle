@@ -84,6 +84,12 @@ function renderTournamentView() {
   box.replaceChildren(...sections);
 }
 
+/** "COURT 2" bzw. "COURT A #2", wenn sich mehrere Partien einen Court teilen (2. Partie dort). */
+function courtText(m) {
+  const name = (m.court_name || `Court ${m.court}`).toUpperCase();
+  return m.court_turns > 1 ? `${name} #${m.court_turn}` : name;
+}
+
 function tournamentMatch(m, gameNo) {
   const r = m.result;
   const side = (ids, letter) => {
@@ -93,7 +99,7 @@ function tournamentMatch(m, gameNo) {
       el("span", { class: "tm-names" }, ids.map((id) => el("span", {}, pname(id)))));
   };
   return el("div", { class: "t-match" + (r ? " done" : "") },
-    el("div", { class: "tm-head" }, el("span", {}, `GAME ${gameNo}`), el("span", {}, `COURT ${m.court}`)),
+    el("div", { class: "tm-head" }, el("span", {}, `GAME ${gameNo}`), el("span", {}, courtText(m))),
     side(m.team_a, "a"),
     el("div", { class: "tm-mid" + (!r && m.live ? " live" : "") },
       r ? resultText(r) : m.live ? `LIVE\n${liveInfo(m.live).text}` : "VS"),
@@ -122,7 +128,7 @@ function vsFrame(rnd, m, gameNo, total) {
     el("div", { class: "vs-head", "data-step": "head" },
       el("span", {}, `ROUND ${rnd.number}`),
       el("span", { class: "vs-game" }, `GAME ${gameNo}${total ? `/${total}` : ""}`),
-      el("span", {}, `COURT ${m.court}`)),
+      el("span", {}, courtText(m))),
     team(m.team_a, "a"),
     el("div", { class: "vs-center", "data-step": "vs" }, "VS"),
     team(m.team_b, "b"),

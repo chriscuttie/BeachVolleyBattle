@@ -43,7 +43,8 @@ Befehle (Namen dürfen abgekürzt werden, solange eindeutig: "ann" = Anna)
     runde Anna+Eva Ben+Carla     Eigene Teams (bei Namen mit Leerzeichen: Komma
                                  zwischen den Teams, z.B. "runde Anna Lena+Ben, ...")
     zeigen                       Aktuelle Runde anzeigen (zeigen 2 = Runde 2)
-    tausch 1b 2a                 Teams tauschen: Court 1 Seite B <-> Court 2 Seite A
+    tausch 1b 2a                 Teams tauschen: Partie 1 Seite B <-> Partie 2 Seite A
+                                 (Nummer = Court-Nummer bzw. "spiel N" bei Court-Liste)
     tausch freilos 1a            Freilos-Team mit Court 1 Seite A tauschen
     verwerfen                    Aktuelle Runde löschen
 
@@ -59,6 +60,9 @@ Befehle (Namen dürfen abgekürzt werden, solange eindeutig: "ann" = Anna)
     tabelle teams                Team-Wertung: nur Partien, die ein Team zusammen gespielt hat
     undo                         Letzten Befehl rückgängig machen
     name Sommer-Turnier          Turniername setzen
+    courts A, B                  Vorhandene Courts; weniger Courts als Partien -> Partien
+                                 teilen sich zufällig einen Court ("courts -" = keine Liste)
+    court 3 B                    Partie 3 der aktuellen Runde auf Court B legen
     datei                        Wo liegt die Turnierdatei?
     hilfe / ende
 """
@@ -229,6 +233,23 @@ class Shell(cmd.Cmd):
         t.name = arg
         self.out(f"Turniername: {arg}")
 
+    @_command(mutating=True)
+    def do_courts(self, t: Tournament, arg: str) -> None:
+        if not arg:
+            self.out("Courts: " + (", ".join(t.courts) if t.courts else "keine Liste (jede Partie hat ihren eigenen Court)"))
+            return
+        t.set_courts([] if arg.strip() == "-" else arg.split(","))
+        self.out("Courts: " + (", ".join(t.courts) if t.courts else "keine Liste"))
+
+    @_command(mutating=True)
+    def do_court(self, t: Tournament, arg: str) -> None:
+        parts = arg.split(None, 1)
+        if len(parts) != 2:
+            raise TournamentError("Format: court <spiel> <court>, z.B. court 3 B")
+        match = _find_match(t, parts[0])
+        t.set_match_court(match.id, parts[1])
+        self.out(f"{match.id} spielt auf {match.court_name}.")
+
     # ------------------------------------------------------------------ Runden
 
     @_command(mutating=False)
@@ -391,12 +412,14 @@ class Shell(cmd.Cmd):
         names_a = [_team_name(t, m.team_a) for m in rnd.matches]
         names_b = [_team_name(t, m.team_b) for m in rnd.matches]
         wa, wb = max(map(len, names_a)), max(map(len, names_b))
+        wh = max(len(f"Spiel {m.court} ({m.court_name}):") if m.court_name else 0 for m in rnd.matches)
         title = f"=== Runde {rnd.number}" + (" (manuell angepasst)" if rnd.manual else "") + " ==="
         self.out(title)
         for m, a, b in zip(rnd.matches, names_a, names_b):
             result = _result_text(m) if m.finished else "offen"
+            head = f"Spiel {m.court} ({m.court_name}):" if m.court_name else f"Court {m.court}:"
             self.out(
-                f"Court {m.court}:  {a:<{wa}} ({strength(m.team_a):>2})  vs  "
+                f"{head:<{wh}}  {a:<{wa}} ({strength(m.team_a):>2})  vs  "
                 f"{b:<{wb}} ({strength(m.team_b):>2})   {result}"
             )
         if rnd.bye_team:

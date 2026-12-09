@@ -67,6 +67,8 @@ class Match:
     team_a: TeamIds
     team_b: TeamIds
     result: Optional[Result] = None
+    # Zugeteilter Court (Name aus Tournament.courts); None = jede Partie hat ihren eigenen Court
+    court_name: Optional[str] = None
     # Zwischenstand einer laufenden Partie: bereits fertige Sätze, z.B. [(21, 18)]; zählt nicht für die Rangliste
     live: Optional[list[tuple[int, int]]] = None
 
@@ -82,6 +84,7 @@ class Match:
             "team_b": list(self.team_b),
             "result": self.result.to_dict() if self.result else None,
             "live": [list(s) for s in self.live] if self.live else None,
+            "court_name": self.court_name,
         }
 
     @classmethod
@@ -93,6 +96,7 @@ class Match:
             team_b=tuple(d["team_b"]),
             result=Result.from_dict(d["result"]) if d.get("result") else None,
             live=[tuple(s) for s in d["live"]] if d.get("live") else None,
+            court_name=d.get("court_name"),
         )
 
 

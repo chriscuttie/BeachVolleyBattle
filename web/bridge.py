@@ -59,17 +59,19 @@ def state():
     rounds = []
     for rnd in t.rounds:
         before = {s.player_id: s.points for s in t.standings(before_round=rnd.number)}
+        turns = t.court_turns(rnd)
         rounds.append({
             "number": rnd.number,
             "manual": rnd.manual,
             "finished": rnd.finished,
-            "matches": [_match_json(m, before) for m in rnd.matches],
+            "matches": [_match_json(m, before, turns) for m in rnd.matches],
             "bye_team": list(rnd.bye_team) if rnd.bye_team else None,
             "resting": rnd.resting,
         })
     return json.dumps({
         "name": t.name,
         "bye_points": t.bye_points,
+        "courts": t.courts,
         "players": [
             {
                 "id": p.id,
@@ -96,11 +98,16 @@ def _players_in(rnd):
     return ids
 
 
-def _match_json(m, before):
+def _match_json(m, before, turns):
     r = m.result
+    turn, turns_on_court = turns.get(m.id, (1, 1))
     return {
         "id": m.id,
-        "court": m.court,
+        "court": m.court,  # Spielnummer in der Runde
+        # Anzeigename des Courts; ohne Court-Liste wie früher "Court <Spielnummer>"
+        "court_name": m.court_name or f"Court {m.court}",
+        "court_turn": turn,  # 2 = zweite Partie auf diesem Court in dieser Runde
+        "court_turns": turns_on_court,
         "team_a": list(m.team_a),
         "team_b": list(m.team_b),
         "strength_a": before[m.team_a[0]] + before[m.team_a[1]],
@@ -179,6 +186,17 @@ def set_name(name):
     return _mutate(fn)
 
 
+def set_courts(names):
+    def fn(t):
+        t.set_courts(names)
+        return f"{len(t.courts)} Courts" if t.courts else "Keine Court-Liste – jede Partie hat ihren eigenen Court"
+    return _mutate(fn)
+
+
+def set_match_court(match_id, court_name):
+    return _mutate(lambda t: t.set_match_court(match_id, court_name))
+
+
 def suggest(mode):
     """Team-Vorschlag (ändert nichts an der Datei)."""
     try:
@@ -238,7 +256,8 @@ def undo():
 
 
 _API = {f.__name__: f for f in (
-    add_players, set_active, set_gender, rename_player, remove_player, set_name, suggest,
+    add_players, set_active, set_gender, rename_player, remove_player, set_name, set_courts,
+    set_match_court, suggest,
     start_round, record_result, clear_result, swap_teams, cancel_round, undo,
 )}
 

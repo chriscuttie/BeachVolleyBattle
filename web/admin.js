@@ -551,7 +551,8 @@ function matchBox(m, current) {
       : current ? `Teampunkte vor der Runde ${m.strength_a} : ${m.strength_b}` : "offen";
   return el("div", { class: "match " + (r ? "done" : live ? "live" : "open") },
     el("div", { class: "match-head" },
-      el("span", { class: "court" }, current ? `Court ${m.court}` : `Runde ${m.id.match(/R(\d+)/)[1]} · Court ${m.court}`),
+      el("span", { class: "court" }, current ? courtLabel(m) : `Runde ${m.id.match(/R(\d+)/)[1]} · ${courtLabel(m)}`,
+        current && !r ? courtSelect(m) : null),
       el("span", { class: "points" }, points)),
     table,
     scoreErrors[m.id] ? el("p", { class: "score-error" }, scoreErrors[m.id]) : null,
@@ -651,12 +652,53 @@ function renderHistory() {
 
 // ------------------------------------------------------------------ Spieler
 
+// ---- Courts
+
+function renderCourts() {
+  const courts = S.courts || [];
+  $("#court-count").textContent = courts.length ? `${courts.length} Courts` : "keine Liste";
+  $("#court-list").replaceChildren(...(courts.length ? courts.map((c) => el("span", { class: "chip court-chip" }, c,
+    el("button", {
+      class: "chip-x", title: `${c} entfernen`, "aria-label": `${c} entfernen`,
+      onclick: () => act("set_courts", { names: courts.filter((x) => x !== c) }),
+    }, "✕")))
+    : [el("span", { class: "muted small" }, "Jede Partie hat ihren eigenen Court (Court 1, 2, …).")]));
+}
+
+function addCourts(e) {
+  e.preventDefault();
+  const input = $("#court-name");
+  const names = input.value.split(",").map((x) => x.trim()).filter(Boolean);
+  if (!names.length) return;
+  const res = act("set_courts", { names: [...(S.courts || []), ...names] });
+  if (res && res.ok) input.value = "";
+}
+
+/** Überschrift einer Partie: "Court 2" bzw. bei Court-Liste "Spiel 3 · Court A" (+ Reihenfolge). */
+function courtLabel(m) {
+  const name = m.court_name || `Court ${m.court}`;
+  if (name === `Court ${m.court}` && !(S.courts || []).length) return name;
+  return `Spiel ${m.court} · ${name}` + (m.court_turns > 1 ? ` (${m.court_turn}. von ${m.court_turns})` : "");
+}
+
+/** Auswahl, um eine offene Partie der laufenden Runde auf einen anderen Court zu legen. */
+function courtSelect(m) {
+  const courts = S.courts || [];
+  if (!courts.length) return null;
+  const options = courts.includes(m.court_name) ? courts : [m.court_name, ...courts];
+  return el("select", {
+    class: "court-select", title: "Court ändern", "aria-label": "Court ändern",
+    onchange: (e) => act("set_match_court", { match_id: m.id, court_name: e.target.value }),
+  }, options.map((c) => el("option", { value: c, selected: c === m.court_name ? "" : null }, c)));
+}
+
 function renderPlayers() {
   const box = $("#player-list");
   if (S.error) { box.replaceChildren(); return; }
   const active = activePlayers().length;
   $("#player-count").textContent = `${active} anwesend · ${S.players.length - active} abwesend`;
   if (document.activeElement !== $("#tournament-name")) $("#tournament-name").value = S.name;
+  renderCourts();
   if (!S.players.length) {
     box.replaceChildren(el("p", { class: "muted" }, "Noch keine Spieler. Oben Namen eingeben."));
     return;
@@ -768,6 +810,7 @@ function newTournament() {
 
 document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
 $("#add-player").addEventListener("submit", addPlayers);
+$("#add-court").addEventListener("submit", addCourts);
 $("#rename-tournament").addEventListener("submit", (e) => {
   e.preventDefault();
   act("set_name", { name: $("#tournament-name").value });

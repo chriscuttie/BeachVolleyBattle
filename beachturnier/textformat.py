@@ -5,6 +5,7 @@ oder sogar ganz ohne Programm weiterführen kann:
 
     turnier: Sommer-Beachturnier
     freilos-punkte: 2
+    courts: Court A, Court B
 
     spieler:
       Anna (w)
@@ -12,8 +13,9 @@ oder sogar ganz ohne Programm weiterführen kann:
       Hugo (m, abwesend)
 
     runde 1:
-      court 1:  Anna / Ben     vs  Carla / David    21:18 17:21 15:12
-      court 2:  Eva / Felix    vs  Gina / Hugo      21:15 21:19
+      spiel 1 (Court A):  Anna / Ben     vs  Carla / David    21:18 17:21 15:12
+      spiel 2 (Court B):  Eva / Felix    vs  Gina / Hugo      21:15 21:19
+      spiel 3 (Court A):  Kim / Lea      vs  Max / Nina       -
       freilos:  Ida / Jan
       pause:    Kurt
 
@@ -24,6 +26,10 @@ oder sogar ganz ohne Programm weiterführen kann:
   Freilos-Punkte; wer hier nicht steht, bekommt für die Runde nichts.
 - Hinter dem Spielernamen in Klammern optional: m/w (für Mixed-Teams) und/oder
   "abwesend", z.B. "Hugo (m, abwesend)".
+- "courts" listet die vorhandenen Courts. Gibt es weniger Courts als Partien,
+  teilen sich Partien einen Court (Reihenfolge = Spielnummer). Ohne "courts"
+  hat jede Partie ihren eigenen Court; dann heisst die Zeile "court N:" (wie
+  in älteren Dateien, die weiterhin gelesen werden).
 - "#" leitet einen Kommentar ein. Einrückung und Gross-/Kleinschreibung der
   Schlüsselwörter sind egal.
 """
@@ -47,6 +53,7 @@ HEADER = """\
 # Regeln: Satz 1 und 2 bis 21, Satz 3 bis 15, immer 2 Punkte Abstand.
 # freilos = Team ohne Gegner, pause = Spieler ohne Team (beide bekommen die Freilos-Punkte).
 # Spieler: hinter dem Namen optional (m), (w), (abwesend) oder (m, abwesend) – m/w ergibt Mixed-Teams.
+# courts: vorhandene Courts mit Komma; "spiel 3 (Court A):" = dritte Partie, gespielt auf Court A.
 """
 
 _SETTINGS = {
@@ -55,7 +62,8 @@ _SETTINGS = {
     "partner-strafe": ("partner_penalty", float),
 }
 _ROUND_RE = re.compile(r"runde\s+(\d+)\s*(\(\s*manuell\s*\))?\s*:", re.I)
-_COURT_RE = re.compile(r"court\s+(\d+)\s*:(.*)", re.I)
+_COURT_RE = re.compile(r"court\s+(\d+)\s*:(.*)", re.I)  # ältere/einfache Form: eigener Court pro Partie
+_GAME_RE = re.compile(r"spiel\s+(\d+)\s*(?:\(([^()]*)\))?\s*:(.*)", re.I)
 _KEY_RE = re.compile(r"([a-zäöü\-]+)\s*:(.*)", re.I)
 _RESULT_TAIL_RE = re.compile(r"^(.*?)\s*((?:\d+\s*:\s*\d+[\s,;]*)+|-)?$")
 
@@ -77,6 +85,8 @@ def dumps(t: Tournament) -> str:
     out.append(f"freilos-punkte: {t.bye_points}")
     out.append(f"rematch-strafe: {_num(t.rematch_penalty)}")
     out.append(f"partner-strafe: {_num(t.partner_penalty)}")
+    if t.courts:
+        out.append(f"courts: {', '.join(t.courts)}")
 
     out += ["", "spieler:"]
     for p in t.players.values():
@@ -87,9 +97,11 @@ def dumps(t: Tournament) -> str:
         out += ["", f"runde {rnd.number}" + (" (manuell)" if rnd.manual else "") + ":"]
         width_a = max((len(team(m.team_a)) for m in rnd.matches), default=0)
         width_b = max((len(team(m.team_b)) for m in rnd.matches), default=0)
+        heads = {m.id: f"spiel {m.court} ({m.court_name}):" if m.court_name else f"court {m.court}:" for m in rnd.matches}
+        width_h = max(len(h) for h in heads.values()) if heads else 0
         for m in sorted(rnd.matches, key=lambda m: m.court):
             line = (
-                f"  court {m.court}:  {team(m.team_a):<{width_a}}  vs  "
+                f"  {heads[m.id]:<{width_h}}  {team(m.team_a):<{width_a}}  vs  "
                 f"{team(m.team_b):<{width_b}}  {_result_text(m)}"
             )
             out.append(line)
@@ -121,6 +133,8 @@ def _num(x: float) -> str:
 def loads(text: str) -> Tournament:
     name = "Beachturnier"
     settings: dict = {}
+    courts: list[str] = []
+    courts_line: Optional[tuple[int, str]] = None
     players: list[tuple[str, bool, Optional[str], int, str]] = []  # (name, aktiv, m/w, zeile, rohtext)
     rounds: list[dict] = []
     section: Optional[str] = None
@@ -147,12 +161,22 @@ def loads(text: str) -> Tournament:
         if m := _COURT_RE.fullmatch(line):
             if section != "runde":
                 raise err("'court' gehört unter eine 'runde N:'-Zeile")
-            rounds[-1]["matches"].append((int(m.group(1)), m.group(2), line_no, raw))
+            rounds[-1]["matches"].append((int(m.group(1)), None, m.group(2), line_no, raw))
+            continue
+        if m := _GAME_RE.fullmatch(line):
+            if section != "runde":
+                raise err("'spiel' gehört unter eine 'runde N:'-Zeile")
+            court_name = " ".join((m.group(2) or "").split()) or None
+            rounds[-1]["matches"].append((int(m.group(1)), court_name, m.group(3), line_no, raw))
             continue
         if m := _KEY_RE.fullmatch(line):
             key, value = m.group(1).lower(), m.group(2).strip()
             if key == "turnier":
                 name = value
+                continue
+            if key == "courts":
+                courts = [c for c in value.split(",") if c.strip()]
+                courts_line = (line_no, raw)
                 continue
             if key in _SETTINGS:
                 attr, conv = _SETTINGS[key]
@@ -189,6 +213,10 @@ def loads(text: str) -> Tournament:
         raise TextFormatError(line_no, raw, "Zeile nicht verstanden")
 
     t = Tournament(name=name, **settings)
+    try:
+        t.set_courts(courts)
+    except TournamentError as e:
+        raise TextFormatError(*courts_line, str(e)) from None
     by_name: dict[str, str] = {}
     for p_name, active, gender, line_no, raw in players:
         try:
@@ -200,11 +228,12 @@ def loads(text: str) -> Tournament:
         by_name[player.name.lower()] = player.id
 
     for r in rounds:
-        t.rounds.append(_build_round(r, by_name))
+        t.rounds.append(_build_round(r, by_name, t.courts))
     return t
 
 
-def _build_round(r: dict, by_name: dict[str, str]) -> Round:
+def _build_round(r: dict, by_name: dict[str, str], courts: list[str]) -> Round:
+    known_courts = {c.lower(): c for c in courts}
     used: set[str] = set()
 
     def player(text: str, line_no: int, raw: str) -> str:
@@ -226,7 +255,7 @@ def _build_round(r: dict, by_name: dict[str, str]) -> Round:
         return player(parts[0], line_no, raw), player(parts[1], line_no, raw)
 
     matches: list[Match] = []
-    for court, body, line_no, raw in r["matches"]:
+    for court, court_name, body, line_no, raw in r["matches"]:
         sides = re.split(r"\s+vs\.?\s+", body.strip(), flags=re.I)
         if len(sides) != 2:
             raise TextFormatError(line_no, raw, "Erwartet: 'Name / Name  vs  Name / Name  Resultat'")
@@ -234,12 +263,14 @@ def _build_round(r: dict, by_name: dict[str, str]) -> Round:
         tail = _RESULT_TAIL_RE.match(side_b)
         team_b_text, result_text = tail.group(1), (tail.group(2) or "").strip()
         if any(m.court == court for m in matches):
-            raise TextFormatError(line_no, raw, f"Court {court} ist in dieser Runde doppelt belegt")
+            raise TextFormatError(line_no, raw, f"Spiel/Court {court} kommt in dieser Runde doppelt vor")
         match = Match(
             id=f"R{r['number']}-C{court}",
             court=court,
             team_a=team(sides[0], line_no, raw),
             team_b=team(team_b_text, line_no, raw),
+            # unbekannte Namen bleiben stehen (z.B. Court, der später aus der Liste entfernt wurde)
+            court_name=known_courts.get(court_name.lower(), court_name) if court_name else None,
         )
         try:
             if live:

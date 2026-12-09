@@ -71,6 +71,18 @@
           <div id="player-list"></div>
         </div>
         <div class="card">
+          <div class="card-head">
+            <h2>Courts</h2>
+            <span id="court-count" class="muted"></span>
+          </div>
+          <div id="court-list" class="chips"></div>
+          <form id="add-court" class="row-form" autocomplete="off">
+            <input id="court-name" type="text" placeholder="Court – mehrere mit Komma, z.B. Court 1, Court 2" enterkeyhint="done">
+            <button class="btn" type="submit">Hinzufügen</button>
+          </form>
+          <p class="muted small">Weniger Courts als Partien: Die Partien werden zufällig verteilt, mehrere spielen nacheinander auf demselben Court. Ohne Liste bekommt jede Partie ihren eigenen Court.</p>
+        </div>
+        <div class="card">
           <h2>Turniername</h2>
           <form id="rename-tournament" class="row-form" autocomplete="off">
             <input id="tournament-name" type="text" placeholder="Turniername">

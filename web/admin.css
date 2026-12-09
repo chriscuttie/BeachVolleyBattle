@@ -256,3 +256,11 @@ input:focus, textarea:focus { outline: 2px solid var(--accent-soft); border-colo
 .login-card { width: min(420px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 10px; }
 .login-card h2 { margin: 0; }
 #mode-info p { margin: 6px 0; }
+
+/* Courts */
+#court-list { margin-bottom: 10px; }
+.chip.court-chip { cursor: default; display: inline-flex; align-items: center; gap: 6px; padding-right: 4px; }
+.chip-x { border: 0; background: none; color: var(--muted); cursor: pointer; font: inherit; font-size: 12px; padding: 2px 6px; border-radius: 99px; }
+.chip-x:hover { background: var(--bg); color: #b91c1c; }
+.match-head .court { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.court-select { font: inherit; font-size: 13px; font-weight: 400; padding: 2px 4px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }

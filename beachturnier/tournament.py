@@ -21,6 +21,7 @@ ResultInput = Union[Result, str, Sequence[Sequence[int]]]
 
 # Diese Zeichen braucht das Textformat als Trennzeichen (siehe textformat.py)
 _NAME_FORBIDDEN = "/+:,#()"
+_COURT_FORBIDDEN = ":,#()"
 GENDER_ALIASES = {"m": "m", "mann": "m", "männlich": "m", "w": "w", "f": "w", "frau": "w", "weiblich": "w"}
 # Gleichgeschlechtliches Team kostet so viel, dass möglichst viele Mixed-Teams immer
 # Vorrang haben – vor Rang-Nähe und vor dem Vermeiden wiederholter Partner.
@@ -159,6 +160,10 @@ class Tournament:
         self.players: dict[str, Player] = {}
         self.rounds: list[Round] = []
         self._next_player_no = 1
+        # Vorhandene Courts (Namen). Leer = jede Partie bekommt ihren eigenen Court.
+        # Gibt es weniger Courts als Partien, teilen sich Partien einen Court (Zuteilung zufällig).
+        self.courts: list[str] = []
+        self.rng = random.Random()
 
     # ------------------------------------------------------------------ Spieler
 
@@ -196,6 +201,78 @@ class Tournament:
     def set_active(self, player_id: str, active: bool) -> None:
         """Abwesende Spieler deaktivieren: sie bekommen kein Freilos und keine Punkte."""
         self._player(player_id).active = active
+
+    # ------------------------------------------------------------------ Courts
+
+    def set_courts(self, names: Sequence[str]) -> None:
+        """Court-Liste festlegen. Offene Partien der aktuellen Runde auf einem
+        nicht (mehr) vorhandenen Court werden neu zugeteilt."""
+        courts: list[str] = []
+        for raw in names:
+            name = " ".join(str(raw).split())
+            if not name:
+                continue
+            bad = set(name) & set(_COURT_FORBIDDEN)
+            if bad:
+                shown = " ".join(sorted(bad))
+                raise TournamentError(f"Court-Name {name!r} enthält unerlaubte Zeichen ({shown})")
+            if any(c.lower() == name.lower() for c in courts):
+                raise TournamentError(f"Court {name!r} ist doppelt aufgeführt")
+            courts.append(name)
+        self.courts = courts
+        rnd = self.current_round
+        if rnd and not rnd.finished:
+            self._assign_courts(rnd.matches)
+
+    def set_match_court(self, match_id: str, court_name: str) -> Match:
+        """Eine Partie von Hand auf einen bestimmten Court legen."""
+        match = self.match(match_id)
+        for c in self.courts:
+            if c.lower() == " ".join(court_name.split()).lower():
+                match.court_name = c
+                return match
+        raise TournamentError(f"Court {court_name!r} gibt es nicht")
+
+    def court_turns(self, rnd: Round) -> dict[str, tuple[int, int]]:
+        """Partie-ID -> (Reihenfolge auf ihrem Court, Anzahl Partien auf dem Court)."""
+        out: dict[str, tuple[int, int]] = {}
+        by_court: dict[str, list[Match]] = {}
+        for m in sorted(rnd.matches, key=lambda m: m.court):
+            if m.court_name:
+                by_court.setdefault(m.court_name.lower(), []).append(m)
+        for ms in by_court.values():
+            for i, m in enumerate(ms, start=1):
+                out[m.id] = (i, len(ms))
+        return out
+
+    def _assign_courts(self, matches: Sequence[Match]) -> None:
+        """Partien ohne (gültigen) Court gleichmässig auf die Courts verteilen.
+
+        Reichen die Courts, bekommt die stärkste Partie den ersten Court usw.
+        Sonst wird zufällig verteilt – jede Partie kommt auf einen der Courts
+        mit den wenigsten Partien, so dass sich die Last gleichmässig verteilt.
+        """
+        if not self.courts:
+            for m in matches:
+                m.court_name = None
+            return
+        known = {c.lower(): c for c in self.courts}
+        load = {c: 0 for c in self.courts}
+        todo = []
+        for m in sorted(matches, key=lambda m: m.court):
+            c = known.get((m.court_name or "").lower())
+            if c:
+                m.court_name = c
+                load[c] += 1
+            else:
+                todo.append(m)
+        shuffle = len(matches) > len(self.courts)
+        for m in todo:
+            least = min(load.values())
+            choices = [c for c in self.courts if load[c] == least]
+            c = self.rng.choice(choices) if shuffle else choices[0]
+            m.court_name = c
+            load[c] += 1
 
     def remove_player(self, player_id: str) -> None:
         """Nur möglich, solange der Spieler in keiner Runde vorkommt (sonst deaktivieren)."""
@@ -289,7 +366,7 @@ class Tournament:
         if not pairings:
             raise TournamentError("Mindestens eine Partie nötig")
         new_pairs = [(teams[2 * k], teams[2 * k + 1]) for k in range(len(pairings))]
-        new = self._build_round(rnd.number, new_pairs, teams[-1] if bye_team else None)
+        new = self._build_round(rnd.number, new_pairs, teams[-1] if bye_team else None, rnd.matches)
 
         old_results = {_matchup_key(m): m for m in rnd.matches if m.result or m.live}
         for m in new.matches:
@@ -575,12 +652,19 @@ class Tournament:
         return h
 
     def _build_round(
-        self, number: int, pairs: Sequence[tuple[TeamIds, TeamIds]], bye_team: Optional[TeamIds]
+        self,
+        number: int,
+        pairs: Sequence[tuple[TeamIds, TeamIds]],
+        bye_team: Optional[TeamIds],
+        previous: Sequence[Match] = (),
     ) -> Round:
+        """previous: bisherige Partien der Runde – Partie N behält ihren Court."""
+        old_courts = {m.court: m.court_name for m in previous}
         matches = [
-            Match(id=f"R{number}-C{court}", court=court, team_a=a, team_b=b)
+            Match(id=f"R{number}-C{court}", court=court, team_a=a, team_b=b, court_name=old_courts.get(court))
             for court, (a, b) in enumerate(pairs, start=1)
         ]
+        self._assign_courts(matches)
         in_teams = {p for a, b in pairs for p in a + b} | set(bye_team or ())
         resting = [p.id for p in self.active_players() if p.id not in in_teams]
         return Round(number=number, matches=matches, bye_team=bye_team, resting=resting)
