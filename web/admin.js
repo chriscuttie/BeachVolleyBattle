@@ -335,7 +335,49 @@ function renderRound() {
   box.replaceChildren(running ? runningView(running) : setupView());
 }
 
-// ---- Feld-Modus: keine Runden, jeder freie Court bekommt sofort das nächste Spiel
+// ---- Feld-Modus: keine Runden; jeder freie Court bekommt einen Vorschlag, der vor dem Start angepasst werden kann
+
+// Vorschläge für freie Courts – wie der Runden-Entwurf: erst ansehen/anpassen, dann starten.
+// Nur im Browser gehalten; ins Turnier kommt ein Spiel erst mit "Spiel starten".
+let proposals = {};       // Court -> {mode, teams: [[id|null, id|null], [..]], forced, error}
+let fpick = null;         // ausgewählt: {court, t, k} (Platz im Vorschlag) oder {waiting: id}
+let feldMode = "similar"; // zuletzt gewählte Art: "similar" | "random" | "manual"
+const FELD_MODES = [["similar", "Spielstärke"], ["random", "Zufall"], ["manual", "Selbst"]];
+
+const proposalIds = (p) => p.teams.flat().filter(Boolean);
+const proposalFull = (p) => p.teams.flat().every(Boolean);
+/** Spieler in Vorschlägen anderer Courts */
+const usedElsewhere = (court) => Object.entries(proposals).filter(([c]) => c !== court).flatMap(([, p]) => proposalIds(p));
+
+/** Vorschlag (neu) berechnen – vom Backend, wie im Runden-Modus. */
+function makeProposal(court, mode, forced = false) {
+  feldMode = mode;
+  fpick = null;
+  if (mode === "manual") {
+    proposals[court] = { mode, teams: [[null, null], [null, null]], forced };
+    return;
+  }
+  const res = JSON.parse(bridge.api("suggest_game", JSON.stringify({ mode, exclude: usedElsewhere(court) })));
+  proposals[court] = res.ok ? { mode, teams: res.teams, forced } : { mode, teams: [[null, null], [null, null]], forced, error: res.error };
+}
+
+/** Vorschläge an den aktuellen Stand anpassen: freie Courts bekommen einen, ungültige werden ersetzt. */
+function syncProposals() {
+  const free = S.court_status.filter((c) => !c.game).map((c) => c.name);
+  for (const court of Object.keys(proposals)) {
+    if (!free.includes(court) || (S.closed && !proposals[court].forced)) delete proposals[court];
+  }
+  const waiting = new Set(S.waiting);
+  for (const court of free) {
+    const p = proposals[court];
+    if (!p) { if (!S.closed) makeProposal(court, feldMode); continue; }
+    const others = new Set(usedElsewhere(court));
+    const stale = proposalIds(p).some((id) => !waiting.has(id) || others.has(id));
+    if (!stale) continue;
+    if (p.mode === "manual") p.teams = p.teams.map((team) => team.map((id) => (id && waiting.has(id) && !others.has(id) ? id : null)));
+    else makeProposal(court, p.mode, p.forced);
+  }
+}
 
 function feldView() {
   const parts = [];
@@ -351,19 +393,20 @@ function feldView() {
       el("p", {}, "Es braucht mindestens 4 anwesende Spieler."),
       el("button", { class: "btn primary", onclick: () => showTab("players") }, "Spieler erfassen"));
   }
-  const free = courts.filter((c) => !c.game);
+  syncProposals();
   const started = S.games.length > 0;
+  const ready = Object.entries(proposals).filter(([, p]) => proposalFull(p));
   const head = el("div", { class: "card" },
     el("div", { class: "card-head" },
       el("h2", {}, started ? "Spielbetrieb" : "Spiele starten"),
       el("span", { class: "muted" }, `${S.games.filter((g) => g.result).length} Spiele fertig · ${S.waiting.length} warten`)),
-    S.closed ? el("div", { class: "notice warn" }, "Schluss: Nach einem Resultat wird kein neues Spiel mehr angesetzt.") : null,
+    S.closed ? el("div", { class: "notice warn" }, "Schluss: Für frei werdende Courts gibt es keinen Vorschlag mehr.") : null,
     active < 4 * courts.length + 2 ? el("p", { class: "small muted" },
       `Hinweis: Bei ${active} Spielern auf ${courts.length} Courts warten nur wenige – die Teams wechseln dann kaum. `
       + `Ideal sind mindestens ${4 * courts.length + 2} Spieler.`) : null,
     el("div", { class: "actions" },
-      free.length && !S.closed ? el("button", { class: "btn primary", onclick: () => act("start_games") },
-        started ? "Alle freien Courts belegen" : `▶ Spiele starten (${courts.length} Courts)`) : null,
+      ready.length > 1 ? el("button", { class: "btn primary", onclick: () => startProposals(ready.map(([c]) => c)) },
+        `▶ Alle ${ready.length} Spiele starten`) : null,
       el("button", { class: "btn", onclick: () => sendToDisplay("preview", "Intro der laufenden Spiele") }, "▶ Intro auf Anzeige"),
       el("button", { class: "btn", onclick: () => sendToDisplay("live", "Laufende Spiele") }, "Laufende Spiele auf Anzeige"),
       started ? el("button", {
@@ -374,32 +417,122 @@ function feldView() {
           }
         },
       }, S.closed ? "Doch weiterspielen" : "Schluss (keine neuen Spiele)") : null),
-    started ? el("p", { class: "small muted" }, "Sobald ein Endresultat gespeichert ist, bekommt der Court automatisch das nächste Spiel – "
-      + "wer am wenigsten gespielt hat, kommt dran; Ähnlichstarke spielen zusammen.") : null);
+    el("p", { class: "small muted" }, "Ist ein Court frei, erscheint ein Vorschlag fürs nächste Spiel: wer am wenigsten gespielt hat, "
+      + "kommt dran (höchstens 1 Spiel Unterschied). Ansehen, bei Bedarf tauschen, dann starten."));
   parts.push(head);
   for (const c of courts) {
     const game = c.game ? S.games.find((g) => g.id === c.game) : null;
     if (game) parts.push(matchBox(game, true));
-    else if (started) {
+    else if (proposals[c.name]) parts.push(proposalCard(c.name));
+    else {
       parts.push(el("div", { class: "match free-court" },
         el("div", { class: "match-head" }, el("span", { class: "court" }, `${c.name} – frei`)),
         el("div", { class: "actions" }, el("button", {
-          class: "btn" + (S.closed ? "" : " primary"),
+          class: "btn",
           disabled: S.waiting.length < 4,
-          onclick: () => act("next_game", { court_name: c.name }),
-        }, S.waiting.length < 4 ? "Zu wenige wartende Spieler" : "Nächstes Spiel ansetzen"))));
+          onclick: () => { makeProposal(c.name, feldMode, true); renderRound(); },
+        }, S.waiting.length < 4 ? "Zu wenige wartende Spieler" : "Doch ein Spiel ansetzen"))));
     }
   }
-  if (S.waiting.length) {
-    const games = Object.fromEntries(S.players.map((p) => [p.id, p.games]));
+  const games = Object.fromEntries(S.players.map((p) => [p.id, p.games]));
+  const inProposals = new Set(Object.values(proposals).flatMap(proposalIds));
+  const pool = S.waiting.filter((id) => !inProposals.has(id));
+  if (pool.length || Object.keys(proposals).length) {
     parts.push(el("div", { class: "card" },
       el("div", { class: "card-head" }, el("h2", {}, "Wartend"), el("span", { class: "muted" }, "in dieser Reihenfolge dran · Zahl = Spiele")),
-      el("div", { class: "chips" }, S.waiting.map((id) => el("span", { class: "chip waiting-chip" }, pname(id), el("b", {}, String(games[id])))))));
+      pool.length ? el("div", { class: "chips" }, pool.map((id) => feldChip(id, { waiting: id }, games)))
+        : el("p", { class: "muted small" }, "Alle Wartenden stehen in einem Vorschlag.")));
   }
   parts.push(el("p", { class: "rules" }, "Resultate: Satz 1 und 2 bis 21, Satz 3 bis 15 (nur bei 1:1), immer 2 Punkte Abstand. "
     + "Erst ein oder zwei Sätze eingetragen = Zwischenstand (der Court bleibt belegt). "
-    + "Fehlt jemand: auf „abwesend“ setzen, Spiel streichen und neu ansetzen."));
+    + "Fehlt jemand: auf „abwesend“ setzen (der Vorschlag passt sich an) bzw. ein laufendes Spiel streichen."));
   return el("div", {}, parts);
+}
+
+/** Vorschlag fürs nächste Spiel auf einem freien Court. */
+function proposalCard(court) {
+  const p = proposals[court];
+  const games = Object.fromEntries(S.players.map((x) => [x.id, x.games]));
+  const manual = p.mode === "manual";
+  return el("div", { class: "match proposal" },
+    el("div", { class: "match-head" },
+      el("span", { class: "court" }, `${court} – nächstes Spiel`),
+      el("span", { class: "points" }, p.edited ? "Vorschlag angepasst" : "Vorschlag – noch nicht gestartet")),
+    el("div", { class: "segmented" }, FELD_MODES.map(([mode, label]) => el("button", {
+      class: p.mode === mode ? "on" : "",
+      onclick: () => { makeProposal(court, mode, p.forced); renderRound(); },
+    }, label))),
+    p.error ? el("p", { class: "score-error" }, p.error) : null,
+    el("div", { class: "draft" }, p.teams.map((team, t) => el("div", { class: "draft-team" },
+      el("span", { class: "label" }, t ? "Team 2" : "Team 1"),
+      el("span", { class: "chips" }, team.map((id, k) => (id ? feldChip(id, { court, t, k }, games)
+        : el("button", {
+          class: "chip slot" + (fpick && fpick.court === court && fpick.t === t && fpick.k === k ? " picked" : ""),
+          onclick: () => clickFeld({ court, t, k }),
+        }, "＋ Spieler")))),
+      team.every(Boolean) && isMixed(team) ? el("span", { class: "mix-badge", title: "Mixed-Team" }, "mixed") : null))),
+    el("p", { class: "muted small" }, manual
+      ? "Wartende unten antippen, um die Plätze zu füllen. Spieler im Spiel antippen, dann einen anderen = tauschen; zweimal = entfernen."
+      : "Spieler antippen, dann einen anderen (im Spiel oder unten bei den Wartenden) = tauschen; zweimal = entfernen."),
+    el("div", { class: "actions" },
+      el("button", {
+        class: "btn primary",
+        disabled: !proposalFull(p),
+        onclick: () => startProposals([court]),
+      }, proposalFull(p) ? "▶ Spiel starten" : "Noch nicht vier Spieler"),
+      manual ? null : el("button", { class: "btn", onclick: () => { makeProposal(court, p.mode, p.forced); renderRound(); } }, "Neu vorschlagen")));
+}
+
+/** Spieler-Chip im Feld-Modus (Vorschlag oder Wartende), mit Spielzahl. */
+function feldChip(id, ref, games) {
+  const same = fpick && (ref.waiting ? fpick.waiting === ref.waiting
+    : fpick.court === ref.court && fpick.t === ref.t && fpick.k === ref.k);
+  return el("button", {
+    class: "chip" + (ref.waiting ? " free" : "") + (same ? " picked" : "") + (genderOf(id) ? ` g-${genderOf(id)}` : ""),
+    onclick: () => clickFeld(ref),
+  }, pname(id), el("b", { class: "chip-count" }, String(games[id] || 0)));
+}
+
+/** Antippen im Vorschlag: erst auswählen, dann tauschen bzw. einsetzen. */
+function clickFeld(ref) {
+  const get = (r) => (r.waiting ? r.waiting : proposals[r.court].teams[r.t][r.k]);
+  const set = (r, v) => { if (!r.waiting) { proposals[r.court].teams[r.t][r.k] = v; proposals[r.court].edited = true; } };
+  const sameRef = (a, b) => (a.waiting ? a.waiting === b.waiting : a.court === b.court && a.t === b.t && a.k === b.k);
+  if (!fpick) {
+    // Wartenden antippen, während ein Vorschlag leere Plätze hat -> direkt einsetzen
+    if (ref.waiting) {
+      const slot = Object.entries(proposals).flatMap(([court, p]) => p.teams.flatMap((team, t) =>
+        team.map((id, k) => (id ? null : { court, t, k })))).find(Boolean);
+      if (slot) { set(slot, ref.waiting); renderRound(); return; }
+    }
+    fpick = ref;
+  } else if (sameRef(fpick, ref)) {
+    if (!ref.waiting) set(ref, null); // zweimal = aus dem Vorschlag nehmen
+    fpick = null;
+  } else if (fpick.waiting && ref.waiting) {
+    fpick = ref;
+  } else {
+    const a = get(fpick);
+    const b = get(ref);
+    set(fpick, b);
+    set(ref, a);
+    fpick = null;
+  }
+  renderRound();
+}
+
+function startProposals(courts) {
+  let ok = 0;
+  for (const court of courts) {
+    const p = proposals[court];
+    const res = JSON.parse(bridge.api("start_game", JSON.stringify({ court_name: court, team_a: p.teams[0], team_b: p.teams[1] })));
+    if (!res.ok) { toast(res.error, "err"); break; }
+    delete proposals[court];
+    ok += 1;
+  }
+  fpick = null;
+  refresh();
+  if (ok) toast(ok > 1 ? `${ok} Spiele gestartet – die Anzeige kündigt sie an` : "Spiel gestartet – die Anzeige kündigt es an");
 }
 
 function cancelGame(m) {
@@ -576,7 +709,7 @@ function matchBox(m, current) {
   }
   const inputs = [];
   const rows = [m.team_a, m.team_b].map((team, side) => el("tr", { class: winner === side ? "winner" : "" },
-    el("td", { class: "team" }, el("span", { class: "team-cell" }, el("span", { class: "tname" }, teamName(team)),
+    el("td", { class: "team" }, el("span", { class: "team-cell" }, el("span", { class: "tname" }, team.map((id, k) => el("span", {}, pname(id) + (k ? "" : " /")))),
       current && S.mode !== "feld" ? swapButton(m.id, side ? "b" : "a") : null)),
     [0, 1, 2].map((i) => {
       if (!isEditing) return el("td", { class: "set" }, sets[i] ? String(sets[i][side]) : "–");
@@ -752,7 +885,7 @@ function renderTournamentMode() {
   });
   $("#tmode-state").textContent = locked ? "festgelegt (es wurde schon gespielt)" : "";
   $("#tmode-info").textContent = S.mode === "feld"
-    ? "Feld: keine Runden. Jeder frei gewordene Court bekommt sofort das nächste Spiel; wer am wenigsten gespielt hat, "
+    ? "Feld: keine Runden. Jeder frei gewordene Court bekommt gleich einen Vorschlag fürs nächste Spiel; wer am wenigsten gespielt hat, "
       + "kommt dran (höchstens 1 Spiel Unterschied), Ähnlichstarke spielen zusammen. Rangliste nach Punkten pro Spiel."
     : "Runden: Schweizer System in Runden – Teams einteilen, Runde starten, alle Resultate, nächste Runde.";
 }
@@ -763,7 +896,7 @@ function renderCourts() {
   const courts = S.courts || [];
   $("#court-count").textContent = courts.length ? `${courts.length} Courts` : "keine Liste";
   $("#court-hint").textContent = S.mode === "feld"
-    ? "Feld-Modus: Auf jedem Court läuft immer ein Spiel; ist es fertig, kommt sofort das nächste."
+    ? "Feld-Modus: Ist ein Spiel fertig, erscheint für diesen Court sofort der Vorschlag fürs nächste."
     : "Weniger Courts als Partien: Die Partien werden zufällig verteilt, mehrere spielen nacheinander auf demselben Court. "
       + "Ohne Liste bekommt jede Partie ihren eigenen Court.";
   $("#court-list").replaceChildren(...(courts.length ? courts.map((c) => el("span", { class: "chip court-chip" }, c,

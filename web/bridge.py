@@ -239,15 +239,14 @@ def _game_text(t, m):
 
 def record_result(match_id, result):
     def fn(t):
-        games_before = len(t.games)
         m = t.record_result(match_id, result)
         if m.result is None:
             return "Zwischenstand gespeichert" if m.live else "Zwischenstand gelöscht"
         pa, pb = match_points(m.result)
         winner = m.team_a if pa > pb else m.team_b
         text = f"{_names(t, winner)} gewinnen {max(m.result.sets_a, m.result.sets_b)}:{min(m.result.sets_a, m.result.sets_b)}"
-        if len(t.games) > games_before:  # Feld-Modus: Court hat sofort das nächste Spiel
-            text += f" · Nächstes Spiel auf {_game_text(t, t.games[-1])}"
+        if m in t.games and not t.closed:  # Feld-Modus: Court ist frei, Vorschlag fürs nächste Spiel
+            text += f" · {m.court_name} ist frei – Vorschlag prüfen und starten"
         return text
     return _mutate(fn)
 
@@ -269,8 +268,22 @@ def start_games():
     return _mutate(fn)
 
 
-def next_game(court_name):
-    return _mutate(lambda t: "Nächstes Spiel auf " + _game_text(t, t.next_game(court_name)))
+def next_game(court_name, mode="similar"):
+    return _mutate(lambda t: "Nächstes Spiel auf " + _game_text(t, t.next_game(court_name, mode)))
+
+
+def suggest_game(mode="similar", exclude=()):
+    """Feld-Modus: Vorschlag (noch nicht angesetzt), Rückgabe {ok, teams: [[a, b], [c, d]]}."""
+    try:
+        t = loads(read_file())
+        team_a, team_b = t.suggest_game(mode, exclude)
+    except TournamentError as e:
+        return {"ok": False, "error": str(e)}
+    return {"ok": True, "teams": [list(team_a), list(team_b)]}
+
+
+def start_game(court_name, team_a, team_b):
+    return _mutate(lambda t: "Spiel gestartet: " + _game_text(t, t.start_game(court_name, team_a, team_b)))
 
 
 def cancel_game(match_id, force=False):
@@ -313,7 +326,8 @@ def undo():
 
 _API = {f.__name__: f for f in (
     add_players, set_active, set_gender, rename_player, remove_player, set_name, set_courts,
-    set_match_court, suggest, set_mode, start_games, next_game, cancel_game, set_closed,
+    set_match_court, suggest, set_mode, start_games, next_game, suggest_game, start_game, cancel_game,
+    set_closed,
     start_round, record_result, clear_result, swap_teams, cancel_round, undo,
 )}
 

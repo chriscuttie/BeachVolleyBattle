@@ -32,11 +32,11 @@ def tournament(players=16, courts=("Court A", "Court B"), seed=1):
     return t
 
 
-def simulate(t, seed=0, minutes=180, skill=None):
+def simulate(t, seed=0, minutes=180, skill=None, mode="similar"):
     """Spiele mit Spieldauer 12–22 min durchspielen; Resultat nach Spielstärke."""
     rng = random.Random(seed)
     skill = skill or {pid: rng.gauss(0, 1) for pid in t.players}
-    t.start_games()
+    t.start_games(mode)
     ends = {m.court_name: rng.uniform(12, 22) for m in t.open_games()}
     while ends:
         court = min(ends, key=ends.get)
@@ -45,9 +45,9 @@ def simulate(t, seed=0, minutes=180, skill=None):
             t.set_closed(True)
         m = next(g for g in t.open_games() if g.court_name == court)
         diff = sum(skill[p] for p in m.team_a) - sum(skill[p] for p in m.team_b) + rng.gauss(0, 1)
-        before = len(t.games)
         t.record_result(m.id, WIN if diff > 0 else LOSS)
-        if len(t.games) > before:
+        if not t.closed and len(t.waiting_players()) >= 4:
+            t.next_game(court, mode)
             ends[court] = now + rng.uniform(12, 22)
     return t
 
@@ -62,28 +62,63 @@ class FeldTest(unittest.TestCase):
         self.assertEqual(len(t.waiting_players()), 8)
         self.assertEqual(t.free_courts(), [])
 
-    def test_result_starts_next_game_on_same_court(self):
+    def test_result_frees_court_then_next_game(self):
         t = tournament()
         a, _ = t.start_games()
         t.record_result(a.id, WIN)
-        self.assertEqual(len(t.games), 3)
-        new = t.games[-1]
+        self.assertEqual(len(t.games), 2)  # kein automatisches Spiel: erst Vorschlag, dann Start
+        self.assertEqual(t.free_courts(), ["Court A"])
+        new = t.next_game("Court A")
         self.assertEqual((new.id, new.court_name), ("S3", "Court A"))
         # wer gewartet hat, kommt zuerst dran
         self.assertFalse(set(new.team_a + new.team_b) & set(a.team_a + a.team_b))
 
-    def test_live_score_does_not_start_next(self):
+    def test_live_score_keeps_court_busy(self):
         t = tournament()
         a, _ = t.start_games()
         t.record_result(a.id, "21:18 läuft")
-        self.assertEqual(len(t.games), 2)
+        self.assertEqual(t.free_courts(), [])
 
-    def test_correcting_result_does_not_start_another(self):
+    def test_suggest_does_not_change_anything(self):
         t = tournament()
-        a, _ = t.start_games()
+        a, b = t.start_games()
         t.record_result(a.id, WIN)
-        t.record_result(a.id, LOSS)
-        self.assertEqual(len(t.games), 3)
+        team_a, team_b = t.suggest_game()
+        self.assertEqual(len(t.games), 2)
+        waiting = {p.id for p in t.waiting_players()}
+        self.assertTrue(set(team_a + team_b) <= waiting)
+        # zweiter Vorschlag ohne die Spieler des ersten
+        t.record_result(b.id, LOSS)
+        second = t.suggest_game("random", exclude=team_a + team_b)
+        self.assertFalse(set(second[0] + second[1]) & set(team_a + team_b))
+
+    def test_random_mode_ignores_strength_but_stays_fair(self):
+        for seed in range(5):
+            t = simulate(tournament(seed=seed), seed=seed, mode="random")
+            counts = t.games_played().values()
+            self.assertLessEqual(max(counts) - min(counts), 1, seed)
+            self.assertEqual(sum(t.players[a].gender != t.players[b].gender
+                                 for g in t.games for a, b in (g.team_a, g.team_b)), 2 * len(t.games))
+        with self.assertRaises(TournamentError):
+            t.suggest_game("balanced")
+
+    def test_start_game_with_own_teams(self):
+        t = tournament()
+        a, b = t.start_games()
+        t.record_result(a.id, WIN)
+        free = [p.id for p in t.waiting_players()]
+        g = t.start_game("Court A", free[:2], free[2:4])
+        self.assertEqual((g.court_name, g.team_a, g.team_b), ("Court A", tuple(free[:2]), tuple(free[2:4])))
+        with self.assertRaises(TournamentError):  # Court besetzt
+            t.start_game("Court A", free[4:6], free[6:8])
+        t.record_result(g.id, WIN)
+        with self.assertRaises(TournamentError):  # spielt gerade auf Court B
+            t.start_game("Court A", b.team_a, free[4:6])
+        with self.assertRaises(TournamentError):  # doppelt
+            t.start_game("Court A", [free[4], free[4]], free[5:7])
+        t.set_active(free[4], False)
+        with self.assertRaises(TournamentError):  # abwesend
+            t.start_game("Court A", free[4:6], free[6:8])
 
     def test_fair_game_counts(self):
         for seed in range(10):
@@ -104,19 +139,22 @@ class FeldTest(unittest.TestCase):
         t = tournament(players=16)
         t.start_games()
         for _ in range(6):
-            t.record_result(t.open_games()[0].id, WIN)
+            g = t.open_games()[0]
+            t.record_result(g.id, WIN)
+            t.next_game(g.court_name)
         t.set_active("p1", False)
         late = t.add_player("Zoe")
         for _ in range(10):
             g = t.open_games()[0]
             t.record_result(g.id, LOSS)
-            self.assertNotIn("p1", t.games[-1].team_a + t.games[-1].team_b)
+            new = t.next_game(g.court_name)
+            self.assertNotIn("p1", new.team_a + new.team_b)
         self.assertGreater(t.games_played()[late.id], 0)
         # der Späte spielt nicht pausenlos durch
         played = [late.id in g.team_a + g.team_b for g in t.games[-10:]]
         self.assertNotIn([True] * 4, [played[i:i + 4] for i in range(len(played) - 3)])
 
-    def test_closed_stops_new_games(self):
+    def test_closed_flag(self):
         t = tournament()
         a, b = t.start_games()
         t.set_closed(True)
@@ -127,7 +165,8 @@ class FeldTest(unittest.TestCase):
     def test_standings_per_game(self):
         t = tournament(players=8, courts=["A"])
         g1 = t.start_games()[0]
-        t.record_result(g1.id, WIN)  # S2 startet automatisch mit den anderen vier
+        t.record_result(g1.id, WIN)
+        t.next_game("A")  # S2 mit den anderen vier
         t.record_result("S2", WIN)
         st = {s.player_id: s for s in t.standings()}
         winner = g1.team_a[0]
@@ -216,7 +255,13 @@ class FeldBridgeTest(unittest.TestCase):
         self.assertEqual(len(s["waiting"]), 2)
         self.assertTrue(all(g["running"] for g in s["games"]))
         res = self.api("record_result", match_id="S1", result=WIN)
-        self.assertIn("Nächstes Spiel auf A", res["message"])
+        self.assertIn("A ist frei", res["message"])
+        prop = self.api("suggest_game", mode="random")
+        self.assertTrue(prop["ok"])
+        self.assertEqual(len(json.loads(bridge.state())["games"]), 2)  # Vorschlag ändert nichts
+        a, b = prop["teams"]
+        self.assertFalse(self.api("start_game", court_name="B", team_a=a, team_b=b)["ok"])  # B besetzt
+        self.assertTrue(self.api("start_game", court_name="A", team_a=b, team_b=a)["ok"])
         s = json.loads(bridge.state())
         self.assertEqual([g["id"] for g in s["games"]], ["S1", "S2", "S3"])
         self.assertIn("points_per_game", s["standings"][0])
@@ -235,10 +280,12 @@ class FeldCliTest(unittest.TestCase):
             out = io.StringIO()
             shell = Shell(path, stdout=out, ask=lambda q: "j")
             shell.preloop()
-            for line in ("spieler " + ", ".join(NAMES[:10]), "modus feld", "courts A, B", "start",
-                         "res 1 21:18 21:15", "spiele", "tabelle", "res 3 21:18 läuft", "streichen 3",
-                         "weiter A", "schluss"):
+            for line in ("spieler " + ", ".join(NAMES[:10]), "modus feld", "courts Court A, B", "start",
+                         "res 1 21:18 21:15", "spiele", "tabelle", "res 3 21:18 läuft", "streichen 3"):
                 shell.onecmd(line)
+            free = [p.name for p in load(path).waiting_players()][:4]
+            shell.onecmd(f"spiel court a {free[0]}+{free[1]} {free[2]}+{free[3]}")
+            shell.onecmd("schluss")
             text = out.getvalue()
             self.assertNotIn("Fehler", text)
             self.assertIn("Nächstes Spiel:", text)
@@ -247,6 +294,8 @@ class FeldCliTest(unittest.TestCase):
             t = load(path)
             self.assertEqual((t.mode, t.closed, len(t.games)), ("feld", True, 3))
             self.assertEqual(t.games[-1].id, "S3")  # Nummer des gestrichenen Spiels wird wieder frei
+            names = {t.players[pid].name for pid in t.games[-1].team_a + t.games[-1].team_b}
+            self.assertEqual((t.games[-1].court_name, names), ("Court A", set(free)))
 
 
 if __name__ == "__main__":

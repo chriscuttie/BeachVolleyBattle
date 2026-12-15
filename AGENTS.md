@@ -11,7 +11,7 @@ speichert die Datei über ein **Speicher-Modul** (`web/storage/local.js` oder `o
 die Anzeige (`web/index.html`) zeigt den Zustand im Street-Fighter-Look.
 
 Zwei Turniermodi pro Turnier: **Runden** (Schweizer System) und **Feld** (keine Runden, jeder
-freie Court bekommt sofort das nächste Spiel; Auswahl in `beachturnier/feld.py`). Beide teilen
+freie Court bekommt sofort einen Vorschlag fürs nächste Spiel; Auswahl in `beachturnier/feld.py`). Beide teilen
 sich Spieler, Resultate, Ranglisten und Anzeige; UI-Code fragt `S.mode` ab.
 
 ## Regeln

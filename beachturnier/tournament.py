@@ -483,16 +483,20 @@ class Tournament:
         waiting = [p for p in self.active_players() if p.id not in playing]
         return sorted(waiting, key=lambda p: (count[p.id], last.get(p.id, 0)))
 
-    def next_game(self, court_name: str) -> Match:
-        """Feld-Modus: nächstes Spiel für einen freien Court berechnen (siehe feld.py)."""
+    def suggest_game(self, mode: str = "similar", exclude: Sequence[str] = ()) -> tuple[TeamIds, TeamIds]:
+        """Feld-Modus: Vorschlag für das nächste Spiel (wird noch nicht angesetzt).
+
+        mode="similar": ähnlich starke Spieler (Schweizer Idee), "random": Zufall – beides
+        innerhalb der Fairness-Regeln (siehe feld.py). exclude: Spieler, die schon in einem
+        anderen Vorschlag stehen (z.B. für einen zweiten freien Court).
+        """
         if self.mode != "feld":
             raise TournamentError("Nur im Feld-Modus")
-        court = self._court(court_name)
-        if court not in self.free_courts():
-            raise TournamentError(f"Auf {court} läuft noch ein Spiel")
-        waiting = self.waiting_players()
+        if mode not in ("similar", "random"):
+            raise TournamentError("mode muss 'similar' oder 'random' sein")
+        waiting = [p for p in self.waiting_players() if p.id not in set(exclude)]
         if len(waiting) < 4:
-            raise TournamentError(f"Zu wenige wartende Spieler für {court} ({len(waiting)} von 4)")
+            raise TournamentError(f"Zu wenige wartende Spieler ({len(waiting)} von 4)")
         count, last = self.games_played(), self._last_game()
         # Wer später kommt (oder lange abwesend war), bekommt Vorrang, aber keine Spiele
         # "nachgeliefert" – sonst müsste er pausenlos durchspielen.
@@ -505,22 +509,45 @@ class Tournament:
             for p in waiting
         ]
         history = self._history()
-        team_a, team_b = feld.pick_game(candidates, self.game_tolerance, history.partners,
-                                        history.opponents, self.rng)
+        return feld.pick_game(candidates, self.game_tolerance, history.partners, history.opponents,
+                              self.rng, mode=mode)
+
+    def start_game(self, court_name: str, team_a: Sequence[str], team_b: Sequence[str]) -> Match:
+        """Feld-Modus: Spiel mit diesen Teams auf einem freien Court ansetzen (Vorschlag
+        übernommen oder von Hand zusammengestellt)."""
+        if self.mode != "feld":
+            raise TournamentError("Nur im Feld-Modus")
+        court = self._court(court_name)
+        if court not in self.free_courts():
+            raise TournamentError(f"Auf {court} läuft noch ein Spiel")
+        a, b = self._validate_teams([team_a, team_b])
+        playing = {pid: m for m in self.open_games() for pid in m.team_a + m.team_b}
+        for pid in a + b:
+            if pid in playing:
+                raise TournamentError(f"{self.players[pid].name} spielt gerade (Spiel {playing[pid].court})")
         number = max((m.court for m in self.games), default=0) + 1
-        match = Match(id=f"S{number}", court=number, team_a=team_a, team_b=team_b, court_name=court)
+        match = Match(id=f"S{number}", court=number, team_a=a, team_b=b, court_name=court)
         self.games.append(match)
         return match
 
-    def start_games(self) -> list[Match]:
-        """Feld-Modus: alle freien Courts belegen (z.B. zu Beginn)."""
+    def next_game(self, court_name: str, mode: str = "similar") -> Match:
+        """Feld-Modus: nächstes Spiel für einen freien Court vorschlagen und gleich ansetzen."""
+        if self.mode != "feld":
+            raise TournamentError("Nur im Feld-Modus")
+        court = self._court(court_name)
+        if court not in self.free_courts():
+            raise TournamentError(f"Auf {court} läuft noch ein Spiel")
+        return self.start_game(court, *self.suggest_game(mode))
+
+    def start_games(self, mode: str = "similar") -> list[Match]:
+        """Feld-Modus: alle freien Courts belegen (z.B. zu Beginn), ohne Vorschau."""
         if not self.courts:
             raise TournamentError("Bitte zuerst die Courts eintragen")
         started = []
         for court in self.free_courts():
             if len(self.waiting_players()) < 4:
                 break
-            started.append(self.next_game(court))
+            started.append(self.next_game(court, mode))
         if not started:
             raise TournamentError("Kein freier Court oder zu wenige wartende Spieler")
         return started
@@ -541,14 +568,6 @@ class Tournament:
         """Feld-Modus: Schluss – nach einem Resultat wird kein neues Spiel mehr angesetzt."""
         self.closed = bool(closed)
 
-    def _auto_next(self, court_name: Optional[str]) -> Optional[Match]:
-        if self.closed or not court_name or len(self.waiting_players()) < 4:
-            return None
-        known = {c.lower() for c in self.courts}
-        if court_name.lower() not in known or court_name not in self.free_courts():
-            return None
-        return self.next_game(court_name)
-
     def _court(self, name: str) -> str:
         for c in self.courts:
             if c.lower() == " ".join(name.split()).lower():
@@ -567,8 +586,8 @@ class Tournament:
 
         Immer mit Satzresultaten: "21:18 17:21 15:12" oder [(21, 18), (17, 21), (15, 12)].
         Geprüft wird nach Beachvolleyball-Regeln (siehe scoring.py).
-        Feld-Modus: Ist damit ein laufendes Spiel fertig, bekommt sein Court sofort das
-        nächste Spiel (ausser nach "Schluss" oder wenn zu wenige Spieler warten).
+        Feld-Modus: Damit ist der Court frei; das nächste Spiel setzt next_game() bzw.
+        start_game() an (das Admin-Tool zeigt vorher einen Vorschlag).
         """
         match = self.match(match_id)
         if isinstance(result, str):
@@ -577,11 +596,8 @@ class Tournament:
                 match.result = None
                 match.live = live_sets_from_text(text) or None
                 return match
-        was_open = match.result is None
         match.result = _to_result(result)
         match.live = None
-        if was_open and self.mode == "feld" and match in self.games:
-            self._auto_next(match.court_name)
         return match
 
     def clear_result(self, match_id: str) -> Match:

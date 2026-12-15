@@ -3,6 +3,8 @@
     python3 tools/simulate_feld.py                 # 16 Spieler (2 gehen nach 90 min), 2 Courts
     python3 tools/simulate_feld.py 14 2            # 14 Spieler, 2 Courts
 
+Jeweils für beide Vorschlags-Arten: similar (Spielstärke) und random (Zufall).
+
 Pro Durchlauf: 3 Stunden, Spieldauer 12–22 min, Resultate nach zufälliger Spielstärke.
 Ausgabe (Mittel über 20 Durchläufe):
   games       gestartete Spiele
@@ -25,7 +27,7 @@ from collections import Counter  # noqa: E402
 
 from beachturnier.tournament import Tournament  # noqa: E402
 
-def run(N=16, F=2, seed=0, minutes=180, leave=(2, 90)):
+def run(N=16, F=2, seed=0, minutes=180, leave=(2, 90), mode="similar"):
     rng = random.Random(seed)
     t = Tournament(); t.rng.seed(seed)
     skill = {}
@@ -43,10 +45,10 @@ def run(N=16, F=2, seed=0, minutes=180, leave=(2, 90)):
         if now > minutes: t.closed = True
         if now > leave[1]:
             for i in range(leave[0]): t.players[f"p{i+1}"].active = False
-        before = len(t.games)
         st = {s.player_id: s for s in t.standings()}
         t.record_result(m.id, res)
-        if len(t.games) > before:
+        if not t.closed and len(t.waiting_players()) >= 4:
+            t.next_game(c, mode)
             g = t.games[-1]; ends[c] = now + rng.uniform(12, 22)
             v = [(st[x].points + 1.5) / (st[x].matches + 1) for x in g.team_a + g.team_b]
             spreads.append(max(v) - min(v))
@@ -68,10 +70,11 @@ def run(N=16, F=2, seed=0, minutes=180, leave=(2, 90)):
                 swiss=statistics.mean(spreads[4:]), partner_rep=sum(v - 1 for v in part.values()),
                 meet_max=max(meet.values()), same_group=sum(v - 1 for v in groups.values()))
 
-def report(label, N=16, F=2, leave=(2, 90)):
-    rs = [run(N=N, F=F, seed=s, leave=leave) for s in range(20)]
+def report(label, N=16, F=2, leave=(2, 90), mode="similar"):
+    rs = [run(N=N, F=F, seed=s, leave=leave, mode=mode) for s in range(20)]
     print(f"{label:22}", {k: round(statistics.mean(r[k] for r in rs), 2) for k in rs[0]}, "endmax", max(r["end_spread"] for r in rs))
 
 if __name__ == "__main__":
     n, f = (int(x) for x in sys.argv[1:3]) if len(sys.argv) >= 3 else (16, 2)
-    report(f"{n} Spieler, {f} Courts", N=n, F=f, leave=(2, 90) if len(sys.argv) < 3 else (0, 10**9))
+    for mode in ("similar", "random"):
+        report(f"{n}/{f} {mode}", N=n, F=f, leave=(2, 90) if len(sys.argv) < 3 else (0, 10**9), mode=mode)

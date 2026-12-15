@@ -59,8 +59,9 @@ Befehle (Namen dürfen abgekürzt werden, solange eindeutig: "ann" = Anna)
     modus feld                   Feld-Modus einschalten (vor dem ersten Spiel; Courts nötig)
     start                        Alle freien Courts belegen
     spiele                       Courts, laufende Spiele, Warteschlange
-    res 12 21:18 21:15           Resultat für Spiel 12 – der Court bekommt sofort das nächste
-    weiter A                     Nächstes Spiel auf Court A von Hand ansetzen
+    res 12 21:18 21:15           Resultat für Spiel 12 – der Court bekommt gleich das nächste
+    weiter A                     Nächstes Spiel auf Court A ansetzen (weiter A zufall = zufällig)
+    spiel A Anna+Ben Carla+Eva   Spiel auf Court A mit eigenen Teams ansetzen
     streichen 12                 Spiel 12 streichen (z.B. jemand fehlt: erst 'abwesend')
     schluss / schluss aus        Keine neuen Spiele mehr ansetzen (Turnierende)
 
@@ -342,7 +343,6 @@ class Shell(cmd.Cmd):
             t.clear_result(match.id)
             self.out(f"Resultat von {match.id} gelöscht.")
             return
-        games_before = len(t.games)
         t.record_result(match.id, parts[1])
         r = match.result
         if r is None:
@@ -355,9 +355,10 @@ class Shell(cmd.Cmd):
         self.out(f"{match.id}: {winner} gewinnt {sets} gegen {loser}   "
                  f"(+{max(points)} / +{min(points)} Punkte)")
         if t.mode == "feld":
-            if len(t.games) > games_before:
+            # Text-UI: der Court bekommt gleich das nächste Spiel (ändern: streichen + weiter)
+            if not t.closed and match.court_name in t.free_courts() and len(t.waiting_players()) >= 4:
                 self.out("Nächstes Spiel:")
-                self._show_game(t, t.games[-1])
+                self._show_game(t, t.next_game(match.court_name))
             elif t.closed:
                 self.out("Schluss – kein neues Spiel angesetzt.")
             else:
@@ -462,8 +463,20 @@ class Shell(cmd.Cmd):
     @_command(mutating=True)
     def do_weiter(self, t: Tournament, arg: str) -> None:
         if not arg:
-            raise TournamentError("Format: weiter <court>, z.B. weiter A")
-        self._show_game(t, t.next_game(arg))
+            raise TournamentError("Format: weiter <court>, z.B. weiter A  oder  weiter A zufall")
+        court, mode = arg.strip(), "similar"
+        if court.lower().endswith(" zufall"):
+            court, mode = court[: -len(" zufall")].strip(), "random"
+        self._show_game(t, t.next_game(court, mode))
+
+    @_command(mutating=True)
+    def do_spiel(self, t: Tournament, arg: str) -> None:
+        # Court-Namen dürfen Leerzeichen haben ("Court A"): längsten passenden Namen nehmen
+        court = max((c for c in t.courts if arg.lower().startswith(c.lower() + " ")), key=len, default=None)
+        teams = _split_list(arg[len(court):]) if court else []
+        if len(teams) != 2:
+            raise TournamentError("Format: spiel <court> Name+Name Name+Name, z.B. spiel A Anna+Ben Carla+Eva")
+        self._show_game(t, t.start_game(court, _parse_team(t, teams[0]), _parse_team(t, teams[1])))
 
     @_command(mutating=True)
     def do_streichen(self, t: Tournament, arg: str) -> None:

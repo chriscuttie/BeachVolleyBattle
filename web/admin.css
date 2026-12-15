@@ -169,7 +169,8 @@ input:focus, textarea:focus { outline: 2px solid var(--accent-soft); border-colo
 .score-input:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
 .score-input:disabled { background: var(--bg); border-color: var(--line); }
 .team-cell { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
-.tname { white-space: nowrap; }
+.tname { display: inline-flex; flex-wrap: wrap; column-gap: .3em; }
+.tname > span { white-space: nowrap; }
 .swap { font: inherit; font-size: 12px; color: var(--muted); border: 1px solid var(--line); background: #fff; border-radius: 4px; padding: 1px 6px; cursor: pointer; }
 .swap.picked { background: var(--warn); border-color: var(--warn); color: #fff; }
 .match-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 10px; }
@@ -271,3 +272,9 @@ input:focus, textarea:focus { outline: 2px solid var(--accent-soft); border-colo
 .waiting-chip { cursor: default; display: inline-flex; gap: 6px; align-items: center; }
 .waiting-chip b { font-weight: 600; color: var(--muted); font-size: 12px; }
 .segmented button:disabled { color: var(--muted); cursor: not-allowed; background: var(--bg); }
+.chip .chip-count { font-weight: 600; font-size: 11px; color: var(--muted); margin-left: 5px; }
+.chip.picked .chip-count { color: #fff; }
+.chip.slot { border-style: dashed; color: var(--muted); background: #fff; }
+.match.proposal { border-left-color: #f5c46b; }
+.match.proposal .segmented { margin-bottom: 8px; }
+.match.proposal .draft { margin-bottom: 6px; }

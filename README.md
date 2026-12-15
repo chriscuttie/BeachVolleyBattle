@@ -56,7 +56,12 @@ nichts gespielt wurde:
 - **Runden** – klassisches Schweizer System: Teams für eine Runde einteilen, alle Partien
   spielen, dann die nächste Runde. Freilos/Pause bekommen Ausgleichspunkte.
 - **Feld** – keine Runden, **kein Leerlauf**: Sobald auf einem Court ein Endresultat
-  eingetragen ist, wird für diesen Court sofort das nächste Spiel berechnet:
+  eingetragen ist, zeigt das Admin-Tool für diesen Court den Vorschlag fürs nächste Spiel –
+  wie im Runden-Modus wählbar nach **Spielstärke**, **Zufall** oder **Selbst** (Plätze von Hand
+  füllen). Spieler antippen und einen anderen (im Vorschlag oder bei den Wartenden) = tauschen;
+  dann **▶ Spiel starten** (zu Beginn: „Alle N Spiele starten“). Im Text-UI wird das nächste
+  Spiel direkt angesetzt (`weiter A zufall`, oder eigene Teams mit `spiel A Anna+Ben Cleo+Dan`).
+  Der Vorschlag folgt diesen Regeln (Zufall: nur Fairness und Mixed, sonst zufällig):
   - **Fairness zuerst**: Wer am wenigsten gespielt hat (bei Gleichstand: wer am längsten
     wartet), kommt dran. Die Spielzahlen liegen nie mehr als **1 Spiel** auseinander
     (`spiel-toleranz: 1` in der Datei).
@@ -66,7 +71,8 @@ nichts gespielt wurde:
     nicht alle haben gleich viele Spiele. Keine Freilos-Punkte.
   - Wer geht: auf „abwesend“ setzen (wird nicht mehr eingeteilt, Rang bleibt). Wer später
     kommt, bekommt Vorrang, muss aber nicht pausenlos durchspielen.
-  - Fehlt jemand beim Aufruf: abwesend setzen, Spiel streichen, „Nächstes Spiel ansetzen“.
+  - Fehlt jemand beim Aufruf: abwesend setzen (der Vorschlag passt sich an) bzw. ein schon
+    gestartetes Spiel streichen.
   - Turnierende: **Schluss** – laufende Spiele werden fertig gespielt, es kommen keine neuen.
   - Die Anzeige kündigt jedes neue Spiel in der Ansicht AKTUELLE RUNDE automatisch mit den
     Fighter-Intros an.

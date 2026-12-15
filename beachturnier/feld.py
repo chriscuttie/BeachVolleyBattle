@@ -31,6 +31,7 @@ W_SPREAD = 4.0  # (Stärke des stärksten - Stärke des schwächsten der vier)²
 W_BALANCE = 1.0  # (Teamstärke A - Teamstärke B)²
 W_PARTNER = 10.0  # pro früherem gemeinsamen Spiel als Partner
 W_OPPONENT = 2.0  # pro früherer Begegnung zweier Spieler als Gegner
+W_RANDOM = 8.0  # mode="random": Zufallsanteil (kleiner als Mixed, ähnlich wie eine Wiederholung)
 MAX_CANDIDATES = 14  # C(14, 4) = 1001 Vierergruppen × 3 Aufteilungen – auch im Browser schnell
 PRIOR_POINTS = 1.5  # Stärke = (Punkte + 1.5) / (Spiele + 1): wer wenig gespielt hat, gilt als Mittelfeld
 
@@ -55,8 +56,17 @@ def pick_game(
     partners: dict,
     opponents: dict,
     rng: random.Random,
+    mode: str = "similar",
 ) -> tuple[tuple[str, str], tuple[str, str]]:
-    """Zwei Teams aus den wartenden Spielern. partners/opponents: frozenset({p, q}) -> Anzahl."""
+    """Zwei Teams aus den wartenden Spielern. partners/opponents: frozenset({p, q}) -> Anzahl.
+
+    mode="similar": wie oben beschrieben (ähnlich starke Spieler, ausgeglichene Teams).
+    mode="random":  Spielstärke egal – Zufall innerhalb der Fairness-Regeln; Mixed und das
+                    Vermeiden wiederholter Partner/Gegner gelten weiterhin.
+    """
+    if mode not in ("similar", "random"):
+        raise ValueError("mode muss 'similar' oder 'random' sein")
+    w_spread, w_balance, noise = (W_SPREAD, W_BALANCE, 1e-6) if mode == "similar" else (0.0, 0.0, W_RANDOM)
     if len(candidates) < 4:
         raise ValueError("Mindestens 4 wartende Spieler nötig")
     least = min(c.games for c in candidates)
@@ -80,7 +90,7 @@ def pick_game(
         group = (*fixed, *rest)
         strengths = [c.strength for c in group]
         base = (W_EXTRA_GAME * sum(c.games - least for c in group)
-                + W_SPREAD * (max(strengths) - min(strengths)) ** 2)
+                + w_spread * (max(strengths) - min(strengths)) ** 2)
         first = group[0]
         for mate in group[1:]:
             team_a = (first, mate)
@@ -90,8 +100,8 @@ def pick_game(
             repeats = (partners.get(frozenset((team_a[0].player_id, team_a[1].player_id)), 0)
                        + partners.get(frozenset((team_b[0].player_id, team_b[1].player_id)), 0))
             met = sum(opponents.get(frozenset((x.player_id, y.player_id)), 0) for x in team_a for y in team_b)
-            cost = (base + W_SAME_GENDER * same + W_BALANCE * balance + W_PARTNER * repeats
-                    + W_OPPONENT * met + rng.random() * 1e-6)
+            cost = (base + W_SAME_GENDER * same + w_balance * balance + W_PARTNER * repeats
+                    + W_OPPONENT * met + rng.random() * noise)
             if best is None or cost < best[0]:
                 best = (cost, team_a, team_b)
     _, team_a, team_b = best

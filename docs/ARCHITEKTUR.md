@@ -140,9 +140,11 @@ Die nächste Runde kann erst gestartet werden, wenn alle Partien der aktuellen R
 ```python
 t.set_mode("feld"); t.set_courts(["Court A", "Court B"])
 t.start_games()                          # alle freien Courts belegen -> Spiele "S1", "S2"
-t.record_result("S1", "21:18 21:15")     # Endresultat: Court A bekommt sofort Spiel "S3"
+t.record_result("S1", "21:18 21:15")     # Endresultat: Court A ist frei (kein Auto-Start)
+a, b = t.suggest_game("random")          # Vorschlag ("similar"/"random"), ändert nichts
+t.start_game("Court A", a, b)            # (evtl. getauschte) Teams starten -> Spiel "S3"
 t.waiting_players(); t.open_games()      # Warteschlange, laufende Spiele
-t.cancel_game("S3"); t.next_game("Court A")
+t.cancel_game("S3"); t.next_game("Court A")   # next_game = suggest_game + start_game
 t.set_closed(True)                       # Schluss: keine neuen Spiele mehr
 t.standings()                            # Rang nach Punkten pro Spiel (points_per_game)
 ```
