@@ -463,6 +463,7 @@ function proposalCard(court) {
       onclick: () => { makeProposal(court, mode, p.forced); renderRound(); },
     }, label))),
     p.error ? el("p", { class: "score-error" }, p.error) : null,
+    proposalFull(p) ? proposalWarnings(p) : null,
     el("div", { class: "draft" }, p.teams.map((team, t) => el("div", { class: "draft-team" },
       el("span", { class: "label" }, t ? "Team 2" : "Team 1"),
       el("span", { class: "chips" }, team.map((id, k) => (id ? feldChip(id, { court, t, k }, games)
@@ -481,6 +482,15 @@ function proposalCard(court) {
         onclick: () => startProposals([court]),
       }, proposalFull(p) ? "▶ Spiel starten" : "Noch nicht vier Spieler"),
       manual ? null : el("button", { class: "btn", onclick: () => { makeProposal(court, p.mode, p.forced); renderRound(); } }, "Neu vorschlagen")));
+}
+
+/** Hinweise aus Python (gleiche Partie, Team schon zusammen, nicht mixed) – v.a. nach Tauschen. */
+function proposalWarnings(p) {
+  const res = JSON.parse(bridge.api("check_game", JSON.stringify({ team_a: p.teams[0], team_b: p.teams[1] })));
+  p.sameMatch = res.ok ? res.same_match : null;
+  if (!res.ok || !res.warnings.length) return null;
+  return el("div", { class: "notice warn" + (res.same_match ? " err" : "") },
+    res.warnings.map((w, i) => el("div", {}, (i ? "" : "⚠ ") + w)));
 }
 
 /** Spieler-Chip im Feld-Modus (Vorschlag oder Wartende), mit Spielzahl. */
@@ -525,7 +535,9 @@ function startProposals(courts) {
   let ok = 0;
   for (const court of courts) {
     const p = proposals[court];
-    const res = JSON.parse(bridge.api("start_game", JSON.stringify({ court_name: court, team_a: p.teams[0], team_b: p.teams[1] })));
+    const force = Boolean(p.sameMatch);
+    if (force && !confirm(`${court}: Diese Partie gab es schon (${p.sameMatch}). Trotzdem starten?`)) break;
+    const res = JSON.parse(bridge.api("start_game", JSON.stringify({ court_name: court, team_a: p.teams[0], team_b: p.teams[1], force })));
     if (!res.ok) { toast(res.error, "err"); break; }
     delete proposals[court];
     ok += 1;
@@ -568,6 +580,10 @@ function setupView() {
     const mix = mixInfo();
     if (mix) card.append(el("p", { class: "small mix-summary" + (mix.mixed < mix.possible ? " warn" : "") },
       `${mix.mixed} von ${draft.teams.length} Teams mixed` + (mix.mixed < mix.possible ? ` – möglich wären ${mix.possible}` : "")));
+    const repeated = draft.teams.length ? JSON.parse(bridge.api("check_teams", JSON.stringify({ teams: draft.teams }))) : null;
+    if (repeated && repeated.ok && repeated.warnings.length) {
+      card.append(el("div", { class: "notice warn" }, repeated.warnings.map((w, i) => el("div", {}, (i ? "" : "⚠ ") + w))));
+    }
     card.append(el("div", { class: "draft" }, draft.teams.map((team, i) => el("div", { class: "draft-team" },
       el("span", { class: "label" }, `Team ${i + 1}`),
       el("span", { class: "chips" }, team.map((id, k) => chip(id, "teams", i, k))),
@@ -886,7 +902,8 @@ function renderTournamentMode() {
   $("#tmode-state").textContent = locked ? "festgelegt (es wurde schon gespielt)" : "";
   $("#tmode-info").textContent = S.mode === "feld"
     ? "Feld: keine Runden. Jeder frei gewordene Court bekommt gleich einen Vorschlag fürs nächste Spiel; wer am wenigsten gespielt hat, "
-      + "kommt dran (höchstens 1 Spiel Unterschied), Ähnlichstarke spielen zusammen. Rangliste nach Punkten pro Spiel."
+      + "kommt dran (höchstens 1 Spiel Unterschied). Nie dieselbe Partie zweimal, möglichst kein Team zweimal, möglichst mixed; "
+      + "bei „Spielstärke“ spielen Ähnlichstarke zusammen. Rangliste nach Punkten pro Spiel."
     : "Runden: Schweizer System in Runden – Teams einteilen, Runde starten, alle Resultate, nächste Runde.";
 }
 

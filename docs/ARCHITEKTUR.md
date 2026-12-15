@@ -77,7 +77,7 @@ werden alle 5 s erneut gesendet (`persist` in `admin.js`).
 | `beachturnier/scoring.py` | Ergebnis-Validierung, Text-Parser, Punktetabelle |
 | `beachturnier/pairing.py` | Minimum-Cost-Matching (exakt + Näherung), Pausen-Auswahl |
 | `beachturnier/tournament.py` | `Tournament`: zentrale API (Runden, Feld-Modus, Resultate, Ranglisten, Team-Vorschläge) |
-| `beachturnier/feld.py` | Feld-Modus: wer spielt als Nächstes auf dem freien Court (Fairness, Mixed, Stärke) |
+| `beachturnier/feld.py` | Feld-Modus: wer spielt als Nächstes auf dem freien Court (keine Partie zweimal, Fairness, kein Team zweimal, Mixed, Stärke) |
 | `beachturnier/textformat.py` | Textformat der Turnierdatei (lesen/schreiben, Fehler mit Zeilennummer) |
 | `beachturnier/storage.py` | Turnierdatei atomar speichern/laden (Text-UI) |
 | `beachturnier/cli.py` | Text-UI (`python3 turnier.py`) |

@@ -1,4 +1,4 @@
-"""Feld-Modus: keine Runden, jeder frei gewordene Court bekommt sofort das nächste Spiel."""
+"""Feld-Modus: keine Runden; jeder frei gewordene Court bekommt einen Vorschlag fürs nächste Spiel."""
 
 import io
 import json
@@ -97,8 +97,7 @@ class FeldTest(unittest.TestCase):
             t = simulate(tournament(seed=seed), seed=seed, mode="random")
             counts = t.games_played().values()
             self.assertLessEqual(max(counts) - min(counts), 1, seed)
-            self.assertEqual(sum(t.players[a].gender != t.players[b].gender
-                                 for g in t.games for a, b in (g.team_a, g.team_b)), 2 * len(t.games))
+            self.assertNoRepeats(t)
         with self.assertRaises(TournamentError):
             t.suggest_game("balanced")
 
@@ -127,13 +126,80 @@ class FeldTest(unittest.TestCase):
             self.assertLessEqual(max(counts) - min(counts), 1, seed)
             self.assertGreater(len(t.games), 15)
 
-    def test_swiss_effect_and_mixed(self):
-        t = simulate(tournament(), seed=3)
+    def assertNoRepeats(self, t, max_not_mixed=6):
+        """Nie dieselbe Partie, kein Team zweimal, fast immer mixed."""
+        matchups = Counter(frozenset((frozenset(g.team_a), frozenset(g.team_b))) for g in t.games)
+        self.assertEqual(max(matchups.values()), 1)
         teams = [team for g in t.games for team in (g.team_a, g.team_b)]
-        mixed = sum(t.players[a].gender != t.players[b].gender for a, b in teams)
-        self.assertEqual(mixed, len(teams))
-        partners = Counter(frozenset(team) for team in teams)
-        self.assertLessEqual(sum(v - 1 for v in partners.values()), 3)
+        self.assertEqual(max(Counter(frozenset(team) for team in teams).values()), 1)
+        not_mixed = sum(t.players[a].gender == t.players[b].gender for a, b in teams)
+        self.assertLessEqual(not_mixed, max_not_mixed)
+
+    def test_swiss_effect_and_mixed(self):
+        for seed in range(6):
+            for mode in ("similar", "random"):
+                self.assertNoRepeats(simulate(tournament(seed=seed), seed=seed, mode=mode))
+
+    def test_priorities_repeat_team_before_mixed(self):
+        """Lieber ein nicht gemischtes Team als ein Team, das schon zusammen gespielt hat."""
+        t = tournament(players=4)
+        anna, ben, carla, david = (p.id for p in t.players.values())  # w m w m
+        for a, b in [((anna, ben), (carla, david)), ((anna, david), (carla, ben))]:
+            g = t.start_game("Court A", a, b)
+            t.record_result(g.id, WIN)
+        for mode in ("similar", "random"):
+            team_a, team_b = t.suggest_game(mode)
+            self.assertEqual({frozenset(team_a), frozenset(team_b)},
+                             {frozenset((anna, carla)), frozenset((ben, david))})
+
+    def test_identical_match_never(self):
+        """Gibt es nur noch schon gespielte Partien, wird die Fairness-Grenze gelockert."""
+        t = tournament(players=5, courts=("Court A",))
+        ids = [p.id for p in t.players.values()]
+        four, fifth = ids[:4], ids[4]
+        a, b, c, d = four
+        t.set_active(fifth, False)
+        for x, y in [((a, b), (c, d)), ((a, c), (b, d)), ((a, d), (b, c))]:
+            t.record_result(t.start_game("Court A", x, y).id, WIN)
+        # nur noch 4 Spieler: dann geht es nicht anders als mit Wiederholung
+        self.assertEqual(len(t.suggest_game()[0]), 2)
+        t.set_active(fifth, True)  # hat 0 Spiele, die anderen 3 – alle mit 3 sind gleichauf
+        for _ in range(5):
+            team_a, team_b = t.suggest_game(random.choice(["similar", "random"]))
+            self.assertNotIn(frozenset((frozenset(team_a), frozenset(team_b))),
+                             {frozenset((frozenset(x), frozenset(y))) for x, y in
+                              [((a, b), (c, d)), ((a, c), (b, d)), ((a, d), (b, c))]})
+
+    def test_identical_match_widens_fairness(self):
+        from beachturnier import feld
+        cands = [feld.Candidate(f"p{i}", 0 if i < 4 else 1, 0, 0, 0, None) for i in range(5)]
+        played = {feld.matchup_key(x, y) for x, y in
+                  [(("p0", "p1"), ("p2", "p3")), (("p0", "p2"), ("p1", "p3")), (("p0", "p3"), ("p1", "p2"))]}
+        for mode in ("similar", "random"):
+            team_a, team_b = feld.pick_game(cands, 1, {}, {}, random.Random(1), mode, played=played)
+            self.assertNotIn(feld.matchup_key(team_a, team_b), played)
+            self.assertIn("p4", team_a + team_b)
+        # ohne Vorgeschichte bleibt es bei den vier mit den wenigsten Spielen
+        team_a, team_b = feld.pick_game(cands, 1, {}, {}, random.Random(1))
+        self.assertNotIn("p4", team_a + team_b)
+
+    def test_check_and_start_identical_match(self):
+        t = tournament()
+        a, b = t.start_games()
+        hint = t.check_game(a.team_b, a.team_a)  # läuft noch: zählt schon
+        self.assertEqual(hint["same_match"], a.id)
+        self.assertEqual([x[2] for x in hint["repeated_teams"]], [1, 1])
+        self.assertEqual(hint["not_mixed"], [])
+        t.record_result(a.id, WIN)
+        with self.assertRaises(TournamentError):
+            t.start_game("Court A", a.team_b, a.team_a)
+        g = t.start_game("Court A", a.team_b, a.team_a, force=True)
+        self.assertEqual(g.court_name, "Court A")
+        w = [p.id for p in t.waiting_players()]
+        women = [x for x in w if t.players[x].gender == "w"]
+        men = [x for x in w if t.players[x].gender == "m"]
+        hint = t.check_game(women[:2], men[:2])
+        self.assertEqual((hint["same_match"], hint["repeated_teams"], len(hint["not_mixed"])), (None, [], 2))
 
     def test_players_leaving_and_joining(self):
         t = tournament(players=16)
@@ -261,7 +327,13 @@ class FeldBridgeTest(unittest.TestCase):
         self.assertEqual(len(json.loads(bridge.state())["games"]), 2)  # Vorschlag ändert nichts
         a, b = prop["teams"]
         self.assertFalse(self.api("start_game", court_name="B", team_a=a, team_b=b)["ok"])  # B besetzt
+        self.assertEqual(self.api("check_game", team_a=a, team_b=b)["warnings"], [])
         self.assertTrue(self.api("start_game", court_name="A", team_a=b, team_b=a)["ok"])
+        s1 = next(g for g in json.loads(bridge.state())["games"] if g["id"] == "S1")
+        hint = self.api("check_game", team_a=s1["team_b"], team_b=s1["team_a"])
+        self.assertEqual(hint["same_match"], "Spiel 1")
+        self.assertIn("Diese Partie gab es schon (Spiel 1)", hint["warnings"])
+        self.assertTrue(any("spielten schon zusammen" in w for w in hint["warnings"]))
         s = json.loads(bridge.state())
         self.assertEqual([g["id"] for g in s["games"]], ["S1", "S2", "S3"])
         self.assertIn("points_per_game", s["standings"][0])

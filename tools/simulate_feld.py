@@ -14,6 +14,8 @@ Ausgabe (Mittel über 20 Durchläufe):
   partner_rep wiederholte Partnerschaften pro Turnier
   meet_max    wie oft sich die zwei häufigsten "Bekannten" im selben Spiel trafen
   same_group  wie oft exakt dieselben vier nochmals zusammen spielten
+  same_match  identische Partie (gleiche zwei Teams) nochmals gespielt – soll immer 0 sein
+  not_mixed   Teams, die nicht mixed waren (bei 8 m / 8 w)
 """
 
 import itertools
@@ -59,8 +61,11 @@ def run(N=16, F=2, seed=0, minutes=180, leave=(2, 90), mode="similar"):
         act = [p.id for p in t.active_players()]
         maxsp = max(maxsp, max(fins[x] for x in act) - min(fins[x] for x in act))
     # Wiederholungen
-    part = Counter(); meet = Counter(); groups = Counter(); prev_rep = 0
+    part = Counter(); meet = Counter(); groups = Counter(); matchups = Counter(); not_mixed = 0
+    gender = {p.id: p.gender for p in t.players.values()}
     for g in t.games:
+        matchups[frozenset((frozenset(g.team_a), frozenset(g.team_b)))] += 1
+        not_mixed += sum(gender[a] == gender[b] for a, b in (g.team_a, g.team_b))
         for team in (g.team_a, g.team_b): part[frozenset(team)] += 1
         for x, y in itertools.combinations(g.team_a + g.team_b, 2): meet[frozenset((x, y))] += 1
         groups[frozenset(g.team_a + g.team_b)] += 1
@@ -68,7 +73,8 @@ def run(N=16, F=2, seed=0, minutes=180, leave=(2, 90), mode="similar"):
     end = Counter(x for g in t.games for x in g.team_a + g.team_b)
     return dict(games=len(t.games), end_spread=max(end[x] for x in act) - min(end[x] for x in act), max_spread=maxsp,
                 swiss=statistics.mean(spreads[4:]), partner_rep=sum(v - 1 for v in part.values()),
-                meet_max=max(meet.values()), same_group=sum(v - 1 for v in groups.values()))
+                meet_max=max(meet.values()), same_group=sum(v - 1 for v in groups.values()),
+                same_match=sum(v - 1 for v in matchups.values()), not_mixed=not_mixed)
 
 def report(label, N=16, F=2, leave=(2, 90), mode="similar"):
     rs = [run(N=N, F=F, seed=s, leave=leave, mode=mode) for s in range(20)]

@@ -61,12 +61,21 @@ nichts gespielt wurde:
   füllen). Spieler antippen und einen anderen (im Vorschlag oder bei den Wartenden) = tauschen;
   dann **▶ Spiel starten** (zu Beginn: „Alle N Spiele starten“). Im Text-UI wird das nächste
   Spiel direkt angesetzt (`weiter A zufall`, oder eigene Teams mit `spiel A Anna+Ben Cleo+Dan`).
-  Der Vorschlag folgt diesen Regeln (Zufall: nur Fairness und Mixed, sonst zufällig):
-  - **Fairness zuerst**: Wer am wenigsten gespielt hat (bei Gleichstand: wer am längsten
+  Der Vorschlag folgt diesen Regeln, in dieser Reihenfolge (gilt für Spielstärke und Zufall):
+  - **Nie dieselbe Partie zweimal** (gleiche zwei Teams). Ginge es sonst nicht, wird dafür
+    sogar die Fairness-Grenze gelockert.
+  - **Fairness**: Wer am wenigsten gespielt hat (bei Gleichstand: wer am längsten
     wartet), kommt dran. Die Spielzahlen liegen nie mehr als **1 Spiel** auseinander
     (`spiel-toleranz: 1` in der Datei).
-  - Dann **möglichst Mixed-Teams**, dann **Schweizer Idee**: die vier sollen ähnlich stark sein
-    (Punkte pro Spiel), Teams ausgeglichen, möglichst keine wiederholten Partner/Gegner.
+  - **Kein Team zweimal**, solange es anders geht (sonst das Team, das am seltensten zusammen war).
+  - **Möglichst Mixed-Teams** (eine Team-Wiederholung wiegt schwerer als ein Team ohne Mixed).
+  - Nur bei **Spielstärke**: **Schweizer Idee** – die vier sollen ähnlich stark sein
+    (Punkte pro Spiel), Teams ausgeglichen. Bei **Zufall** entscheidet hier das Los.
+  - Zuletzt: möglichst keine wiederholten Gegner.
+  - Ändert man den Vorschlag von Hand, zeigt das Admin-Tool Hinweise („spielten schon
+    zusammen“, „nicht mixed“); eine schon gespielte Partie startet nur nach Rückfrage.
+  - Simulation (16 Spieler, 2 Courts, 3 Stunden): keine wiederholte Partie, kein Team zweimal,
+    im Schnitt etwa ein Spiel Männer- gegen Frauenteam pro Turnier (`tools/simulate_feld.py`).
   - **Rangliste nach Punkten pro Spiel** (dann Buchholz pro Spiel, Satz-, Balldifferenz) –
     nicht alle haben gleich viele Spiele. Keine Freilos-Punkte.
   - Wer geht: auf „abwesend“ setzen (wird nicht mehr eingeteilt, Rang bleibt). Wer später
@@ -236,9 +245,10 @@ weniger Spiele. Teams, die öfter zusammen gespielt haben, sammeln entsprechend 
 
 **Mixed-Teams**: Ist bei den Spielern m/w erfasst (Admin-Tool › Spieler, Text-UI
 `geschlecht Anna w`, oder in der Datei `Anna (w)`), bilden die automatischen Team-Vorschläge
-**so viele Mixed-Teams wie möglich** – das hat Vorrang vor allem anderen. Erst danach zählen
-Rang-Nähe (bzw. stark+schwach) und das Vermeiden wiederholter Partner. Spieler ohne Angabe
-passen zu allen. Bei ungerader Anzahl pausiert weiterhin, wer am wenigsten pausiert hat;
+**so viele Mixed-Teams wie möglich**. Vorrang davor hat nur: **kein Team zweimal**, solange es
+anders geht (und in beiden Modi nie dieselbe Partie zweimal). Erst danach zählt die Rang-Nähe
+(bzw. stark+schwach). Spieler ohne Angabe passen zu allen. Teams im Entwurf, die schon
+zusammen gespielt haben, zeigt das Admin-Tool als Hinweis an. Bei ungerader Anzahl pausiert weiterhin, wer am wenigsten pausiert hat;
 bei Gleichstand jemand aus dem Geschlecht in der Überzahl. Das Admin-Tool zeigt im Entwurf
 „x von y Teams mixed“ und warnt, wenn nach Handänderungen weniger möglich wären.
 
@@ -255,7 +265,8 @@ Court aus der Liste entfernt, werden nur dessen offene Partien neu verteilt.
 aller bisherigen Gegner) → Satzdifferenz → Ballpunktdifferenz.
 
 **Paarung**: Gesucht wird die Paarung mit den geringsten Gesamtkosten, wobei pro Partie gilt:
-`Kosten = (Punktdifferenz der Teams)² + rematch_penalty × frühere Begegnungen als Gegner`.
+`Kosten = (Punktdifferenz der Teams)² + rematch_penalty × frühere Begegnungen als Gegner`,
+dazu eine sehr hohe Strafe für eine identische Partie (dieselben zwei Teams wie früher).
 „Frühere Begegnungen“ zählt auf Spielerebene: Haben A und X schon gegeneinander gespielt,
 kostet es Strafe, wenn das Team von A wieder auf das Team von X trifft. Bis 24 Teams
 (48 Spieler) wird exakt optimiert, darüber mit einer schnellen Näherung.
@@ -271,7 +282,7 @@ Bei Gleichstand (z.B. in Runde 1) wird die Reihenfolge der eingegebenen Teams ve
 
 **Team-Vorschlag** `t.suggest_teams(mode="similar" | "balanced")`:
 `similar` = ähnliche Ränge zusammen (1+2, 3+4, …), `balanced` = stark mit schwach (1+n, …).
-Wiederholte Partner werden vermieden. Gibt `(teams, pausierende_spieler)` zurück.
+Wiederholte Partner werden vermieden (Vorrang vor Mixed). Gibt `(teams, pausierende_spieler)` zurück.
 
 **Paarungen von Hand übersteuern** (immer die aktuelle Runde):
 

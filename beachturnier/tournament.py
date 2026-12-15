@@ -26,6 +26,10 @@ GENDER_ALIASES = {"m": "m", "mann": "m", "männlich": "m", "w": "w", "f": "w", "
 # Gleichgeschlechtliches Team kostet so viel, dass möglichst viele Mixed-Teams immer
 # Vorrang haben – vor Rang-Nähe und vor dem Vermeiden wiederholter Partner.
 MIXED_PENALTY = 1e9
+# Vorrang vor Mixed (Wunsch der Turnierleitung): kein Team zweimal, solange es anders geht,
+# und nie dieselbe Partie (gleiche zwei Teams) nochmals.
+REPEAT_PARTNER_PENALTY = 1e12
+REPEAT_MATCH_PENALTY = 1e15
 MODES = ("runden", "feld")
 
 
@@ -144,6 +148,7 @@ class _History:
 
     opponents: Counter = field(default_factory=Counter)  # frozenset({p, q}) -> Anzahl
     partners: Counter = field(default_factory=Counter)  # frozenset({p, q}) -> Anzahl
+    matchups: Counter = field(default_factory=Counter)  # {{a, b}, {c, d}} -> Anzahl
 
     def times_opposed(self, team_a: Iterable[str], team_b: Iterable[str]) -> int:
         return sum(self.opponents[frozenset((p, q))] for p in team_a for q in team_b)
@@ -315,7 +320,8 @@ class Tournament:
         """Neue Runde mit den vom Turnierleiter festgelegten Teams starten.
 
         Das System paart die Teams nach Schweizer System (Teams mit ähnlicher
-        Punktzahl gegeneinander, Wiederholungsbegegnungen werden vermieden)
+        Punktzahl gegeneinander, Wiederholungsbegegnungen werden vermieden, eine
+        identische Partie – gleiche zwei Teams – nur, wenn es gar nicht anders geht)
         und weist die Courts zu (Court 1 = stärkste Partie).
         """
         if self.mode == "feld":
@@ -352,6 +358,7 @@ class Tournament:
             return (
                 (points[i] - points[j]) ** 2
                 + self.rematch_penalty * history.times_opposed(ranked[i], ranked[j])
+                + REPEAT_MATCH_PENALTY * history.matchups[frozenset((frozenset(ranked[i]), frozenset(ranked[j])))]
                 + 1e-4 * abs(i - j)  # Tie-Break: in der Rangliste benachbarte Teams bevorzugen
             )
 
@@ -508,13 +515,35 @@ class Tournament:
                            last.get(p.id, 0), p.gender)
             for p in waiting
         ]
-        history = self._history()
+        history = self._history(include_open=True)
         return feld.pick_game(candidates, self.game_tolerance, history.partners, history.opponents,
-                              self.rng, mode=mode)
+                              self.rng, mode=mode, played=history.matchups)
 
-    def start_game(self, court_name: str, team_a: Sequence[str], team_b: Sequence[str]) -> Match:
+    def check_game(self, team_a: Sequence[str], team_b: Sequence[str]) -> dict:
+        """Feld-Modus: Hinweise zu einem (evtl. von Hand geänderten) Spiel, ändert nichts.
+
+        Rückgabe {"same_match": "S3" oder None, "repeated_teams": [[p, q, Anzahl], ...],
+        "not_mixed": [[p, q], ...]}.
+        """
+        key = feld.matchup_key(team_a, team_b)
+        same = next((m.id for r in [*self.rounds, Round(number=0, matches=self.games)]
+                     for m in r.matches if _matchup_key(m) == key), None)
+        repeated = self.repeated_partners([team_a, team_b], include_open=True)
+        gender = {pid: self._player(pid).gender for pid in [*team_a, *team_b]}
+        not_mixed = [list(team) for team in (team_a, team_b)
+                     if gender[team[0]] and gender[team[0]] == gender[team[1]]]
+        return {"same_match": same, "repeated_teams": repeated, "not_mixed": not_mixed}
+
+    def repeated_partners(self, teams: Sequence[Sequence[str]], include_open: bool = False) -> list[list]:
+        """Teams, die schon zusammen gespielt haben: [[p, q, Anzahl], ...] (ändert nichts)."""
+        partners = self._history(include_open=include_open).partners
+        return [[*team, partners[frozenset(team)]] for team in teams if partners[frozenset(team)]]
+
+    def start_game(self, court_name: str, team_a: Sequence[str], team_b: Sequence[str],
+                   force: bool = False) -> Match:
         """Feld-Modus: Spiel mit diesen Teams auf einem freien Court ansetzen (Vorschlag
-        übernommen oder von Hand zusammengestellt)."""
+        übernommen oder von Hand zusammengestellt). Eine schon gespielte Partie (gleiche zwei
+        Teams) wird abgelehnt, ausser mit force=True."""
         if self.mode != "feld":
             raise TournamentError("Nur im Feld-Modus")
         court = self._court(court_name)
@@ -525,6 +554,10 @@ class Tournament:
         for pid in a + b:
             if pid in playing:
                 raise TournamentError(f"{self.players[pid].name} spielt gerade (Spiel {playing[pid].court})")
+        same = self.check_game(a, b)["same_match"]
+        if same and not force:
+            label = f"Spiel {same[1:]}" if same.startswith("S") else same
+            raise TournamentError(f"Diese Partie gab es schon ({label}) – andere Teams wählen")
         number = max((m.court for m in self.games), default=0) + 1
         match = Match(id=f"S{number}", court=number, team_a=a, team_b=b, court_name=court)
         self.games.append(match)
@@ -724,9 +757,9 @@ class Tournament:
         mode="similar":  Spieler mit ähnlichem Rang zusammen (1+2, 3+4, ...)
         mode="balanced": Stark mit schwach (1+n, 2+(n-1), ...)
         mode="random":   Zufällig (z.B. für Runde 1), optional mit seed
-        Mixed zuerst: Sind Geschlechter erfasst, entstehen so viele Mixed-Teams (m+w) wie
-        möglich; erst danach zählen Rang und Partner-Wiederholungen. Spieler ohne Angabe
-        passen zu allen. Wiederholte Partner werden vermieden. Bei ungerader Anzahl pausiert
+        Zuerst keine wiederholten Teams (solange es geht), dann Mixed: Sind Geschlechter
+        erfasst, entstehen so viele Mixed-Teams (m+w) wie möglich; erst danach zählt der
+        Rang. Spieler ohne Angabe passen zu allen. Bei ungerader Anzahl pausiert
         der Spieler, der bisher am seltensten ausgesetzt hat; bei Gleichstand bevorzugt
         aus dem Geschlecht, das in der Überzahl ist (damit kein Mixed-Team verloren geht),
         dann der Rangletzte.
@@ -758,7 +791,8 @@ class Tournament:
             a, b = ranked[i].player_id, ranked[j].player_id
             repeats = history.partners[frozenset((a, b))]
             same = gender[a] is not None and gender[a] == gender[b]
-            return rank_cost + self.partner_penalty * repeats + (MIXED_PENALTY if same else 0)
+            return (rank_cost + (self.partner_penalty + REPEAT_PARTNER_PENALTY) * repeats
+                    + (MIXED_PENALTY if same else 0))
 
         teams = [
             (ranked[i].player_id, ranked[j].player_id) for i, j in pairing.min_cost_matching(n, cost)
@@ -822,12 +856,14 @@ class Tournament:
             result.append((team[0], team[1]))
         return result
 
-    def _history(self) -> _History:
+    def _history(self, include_open: bool = False) -> _History:
+        """include_open: auch laufende Spiele zählen (Feld-Modus – sie werden gespielt)."""
         h = _History()
         for rnd in [*self.rounds, Round(number=0, matches=self.games)]:
             for m in rnd.matches:
-                if not m.result:
+                if not m.result and not include_open:
                     continue
+                h.matchups[_matchup_key(m)] += 1
                 for team in (m.team_a, m.team_b):
                     h.partners[frozenset(team)] += 1
                 for p in m.team_a:

@@ -268,6 +268,7 @@ input:focus, textarea:focus { outline: 2px solid var(--accent-soft); border-colo
 
 /* Feld-Modus */
 .notice.warn { background: #fff7e6; color: #7a4b00; margin: 0 0 10px; }
+.notice.warn.err { background: var(--danger-soft); color: var(--danger); }
 .match.free-court { opacity: .85; }
 .waiting-chip { cursor: default; display: inline-flex; gap: 6px; align-items: center; }
 .waiting-chip b { font-weight: 600; color: var(--muted); font-size: 12px; }

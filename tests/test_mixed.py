@@ -46,7 +46,7 @@ class MixedTeamsTest(unittest.TestCase):
         teams, resting = t.suggest_teams()
         self.assertNotIn(resting[0], [men[2]])  # wer schon pausiert hat, kommt nicht wieder dran
 
-    def test_mixed_beats_partner_repetition(self):
+    def test_mixed_and_new_partners(self):
         t = make("m m w w")
         m1, m2, w1, w2 = t.players
         t.start_round([(m1, w1), (m2, w2)])
@@ -54,6 +54,32 @@ class MixedTeamsTest(unittest.TestCase):
         teams, _ = t.suggest_teams()
         self.assertEqual(mixed_count(t, teams), 2)  # Partner wechseln, aber weiter mixed
         self.assertNotIn(frozenset((m1, w1)), {frozenset(x) for x in teams})
+
+    def test_partner_repetition_beats_mixed(self):
+        # Beide möglichen Mixed-Aufteilungen gab es schon -> lieber m+m / w+w als ein Team zweimal
+        t = make("m m w w")
+        m1, m2, w1, w2 = t.players
+        for teams in ([(m1, w1), (m2, w2)], [(m1, w2), (m2, w1)]):
+            t.start_round(teams)
+            t.record_result(t.rounds[-1].matches[0].id, "21:10 21:10")
+        for mode in ("similar", "balanced", "random"):
+            teams, _ = t.suggest_teams(mode=mode, seed=2)
+            self.assertEqual({frozenset(x) for x in teams}, {frozenset((m1, m2)), frozenset((w1, w2))}, mode)
+        self.assertEqual(t.repeated_partners([(m1, w1), (m1, m2)]), [[m1, w1, 1]])
+
+    def test_identical_match_avoided(self):
+        # Die gleichen vier Teams wie in Runde 1: keine Partie darf sich wiederholen
+        # (Absicherung; im Schweizer System kommt das ohnehin selten vor).
+        t = make("m m m m w w w w")
+        p = list(t.players)
+        teams = [(p[0], p[4]), (p[1], p[5]), (p[2], p[6]), (p[3], p[7])]
+        rnd = t.start_round(teams)
+        for m in rnd.matches:
+            t.record_result(m.id, "21:10 21:10")
+        first = {frozenset((frozenset(m.team_a), frozenset(m.team_b))) for m in rnd.matches}
+        rnd2 = t.start_round(teams)
+        second = {frozenset((frozenset(m.team_a), frozenset(m.team_b))) for m in rnd2.matches}
+        self.assertFalse(first & second)
 
     def test_unknown_gender_fits_anyone(self):
         t = make("m m ? ?")

@@ -282,8 +282,38 @@ def suggest_game(mode="similar", exclude=()):
     return {"ok": True, "teams": [list(team_a), list(team_b)]}
 
 
-def start_game(court_name, team_a, team_b):
-    return _mutate(lambda t: "Spiel gestartet: " + _game_text(t, t.start_game(court_name, team_a, team_b)))
+def check_game(team_a, team_b):
+    """Feld-Modus: Hinweise zu einem Vorschlag (ändert nichts), Rückgabe {ok, same_match,
+    warnings: [Text, ...]} – same_match: Nummer des Spiels mit genau diesen Teams oder None."""
+    try:
+        t = loads(read_file())
+        hint = t.check_game(team_a, team_b)
+    except TournamentError as e:
+        return {"ok": False, "error": str(e)}
+    name = lambda pid: t.players[pid].name  # noqa: E731
+    same = hint["same_match"]
+    label = (f"Spiel {same[1:]}" if same.startswith("S") else same) if same else None
+    warnings = [f"Diese Partie gab es schon ({label})"] if same else []
+    warnings += [f"{name(a)} + {name(b)} spielten schon zusammen" + (f" ({n}×)" if n > 1 else "")
+                 for a, b, n in hint["repeated_teams"]]
+    warnings += [f"{name(a)} + {name(b)} ist nicht mixed" for a, b in hint["not_mixed"]]
+    return {"ok": True, "same_match": label, "warnings": warnings}
+
+
+def check_teams(teams):
+    """Runden-Entwurf: Hinweise zu Teams, die schon zusammen gespielt haben (ändert nichts)."""
+    try:
+        t = loads(read_file())
+        repeated = t.repeated_partners(teams)
+    except TournamentError as e:
+        return {"ok": False, "error": str(e)}
+    return {"ok": True, "warnings": [
+        f"{t.players[a].name} + {t.players[b].name} spielten schon zusammen" + (f" ({n}×)" if n > 1 else "")
+        for a, b, n in repeated]}
+
+
+def start_game(court_name, team_a, team_b, force=False):
+    return _mutate(lambda t: "Spiel gestartet: " + _game_text(t, t.start_game(court_name, team_a, team_b, force=force)))
 
 
 def cancel_game(match_id, force=False):
@@ -326,7 +356,7 @@ def undo():
 
 _API = {f.__name__: f for f in (
     add_players, set_active, set_gender, rename_player, remove_player, set_name, set_courts,
-    set_match_court, suggest, set_mode, start_games, next_game, suggest_game, start_game, cancel_game,
+    set_match_court, suggest, set_mode, start_games, next_game, suggest_game, check_game, check_teams, start_game, cancel_game,
     set_closed,
     start_round, record_result, clear_result, swap_teams, cancel_round, undo,
 )}
