@@ -264,3 +264,10 @@ input:focus, textarea:focus { outline: 2px solid var(--accent-soft); border-colo
 .chip-x:hover { background: var(--bg); color: #b91c1c; }
 .match-head .court { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .court-select { font: inherit; font-size: 13px; font-weight: 400; padding: 2px 4px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+
+/* Feld-Modus */
+.notice.warn { background: #fff7e6; color: #7a4b00; margin: 0 0 10px; }
+.match.free-court { opacity: .85; }
+.waiting-chip { cursor: default; display: inline-flex; gap: 6px; align-items: center; }
+.waiting-chip b { font-weight: 600; color: var(--muted); font-size: 12px; }
+.segmented button:disabled { color: var(--muted); cursor: not-allowed; background: var(--bg); }

@@ -272,7 +272,7 @@ function renderModeInfo() {
 function act(name, args = {}, { quiet = false } = {}) {
   const res = JSON.parse(bridge.api(name, JSON.stringify(args)));
   // Gemerkte Satz-Eingaben passen nach Team-/Rundenwechsel evtl. nicht mehr zu den Teams
-  if (res.ok && ["swap_teams", "start_round", "cancel_round", "undo"].includes(name)) clearScoreDrafts();
+  if (res.ok && ["swap_teams", "start_round", "cancel_round", "cancel_game", "undo"].includes(name)) clearScoreDrafts();
   if (!res.ok) toast(res.error, "err");
   else if (res.message && !quiet) toast(res.message);
   refresh();
@@ -291,6 +291,13 @@ function renderStatus() {
   if (S.error) { box.textContent = "Turnierdatei fehlerhaft"; return; }
   const r = currentRound();
   const active = activePlayers().length;
+  $('.tab[data-tab="round"]').textContent = S.mode === "feld" ? "Spiele" : "Runde";
+  if (S.mode === "feld") {
+    const done = S.games.filter((g) => g.result).length;
+    box.replaceChildren(el("b", {}, `${active} Spieler`), " aktiv · ", el("b", {}, "Feld-Modus"),
+      ` · ${done} Spiele fertig` + (S.closed ? " · Schluss" : ""));
+    return;
+  }
   box.replaceChildren(
     el("b", {}, `${active} Spieler`), " aktiv · ",
     r ? el("b", {}, `Runde ${r.number}`) : "noch keine Runde",
@@ -323,8 +330,81 @@ function renderRound() {
       el("button", { class: "btn", onclick: () => showTab("file") }, "Zur Datei"));
     return;
   }
+  if (S.mode === "feld") { box.replaceChildren(feldView()); return; }
   const running = runningRound();
   box.replaceChildren(running ? runningView(running) : setupView());
+}
+
+// ---- Feld-Modus: keine Runden, jeder freie Court bekommt sofort das nächste Spiel
+
+function feldView() {
+  const parts = [];
+  const courts = S.court_status;
+  const active = activePlayers().length;
+  if (!courts.length) {
+    return el("div", { class: "card" },
+      el("p", {}, "Im Feld-Modus braucht es eine Court-Liste."),
+      el("button", { class: "btn primary", onclick: () => showTab("players") }, "Courts eintragen"));
+  }
+  if (active < 4) {
+    return el("div", { class: "card" },
+      el("p", {}, "Es braucht mindestens 4 anwesende Spieler."),
+      el("button", { class: "btn primary", onclick: () => showTab("players") }, "Spieler erfassen"));
+  }
+  const free = courts.filter((c) => !c.game);
+  const started = S.games.length > 0;
+  const head = el("div", { class: "card" },
+    el("div", { class: "card-head" },
+      el("h2", {}, started ? "Spielbetrieb" : "Spiele starten"),
+      el("span", { class: "muted" }, `${S.games.filter((g) => g.result).length} Spiele fertig · ${S.waiting.length} warten`)),
+    S.closed ? el("div", { class: "notice warn" }, "Schluss: Nach einem Resultat wird kein neues Spiel mehr angesetzt.") : null,
+    active < 4 * courts.length + 2 ? el("p", { class: "small muted" },
+      `Hinweis: Bei ${active} Spielern auf ${courts.length} Courts warten nur wenige – die Teams wechseln dann kaum. `
+      + `Ideal sind mindestens ${4 * courts.length + 2} Spieler.`) : null,
+    el("div", { class: "actions" },
+      free.length && !S.closed ? el("button", { class: "btn primary", onclick: () => act("start_games") },
+        started ? "Alle freien Courts belegen" : `▶ Spiele starten (${courts.length} Courts)`) : null,
+      el("button", { class: "btn", onclick: () => sendToDisplay("preview", "Intro der laufenden Spiele") }, "▶ Intro auf Anzeige"),
+      el("button", { class: "btn", onclick: () => sendToDisplay("live", "Laufende Spiele") }, "Laufende Spiele auf Anzeige"),
+      started ? el("button", {
+        class: "btn" + (S.closed ? "" : " danger"),
+        onclick: () => {
+          if (S.closed || confirm("Schluss? Laufende Spiele werden noch fertig gespielt, aber kein neues mehr angesetzt.")) {
+            act("set_closed", { closed: !S.closed });
+          }
+        },
+      }, S.closed ? "Doch weiterspielen" : "Schluss (keine neuen Spiele)") : null),
+    started ? el("p", { class: "small muted" }, "Sobald ein Endresultat gespeichert ist, bekommt der Court automatisch das nächste Spiel – "
+      + "wer am wenigsten gespielt hat, kommt dran; Ähnlichstarke spielen zusammen.") : null);
+  parts.push(head);
+  for (const c of courts) {
+    const game = c.game ? S.games.find((g) => g.id === c.game) : null;
+    if (game) parts.push(matchBox(game, true));
+    else if (started) {
+      parts.push(el("div", { class: "match free-court" },
+        el("div", { class: "match-head" }, el("span", { class: "court" }, `${c.name} – frei`)),
+        el("div", { class: "actions" }, el("button", {
+          class: "btn" + (S.closed ? "" : " primary"),
+          disabled: S.waiting.length < 4,
+          onclick: () => act("next_game", { court_name: c.name }),
+        }, S.waiting.length < 4 ? "Zu wenige wartende Spieler" : "Nächstes Spiel ansetzen"))));
+    }
+  }
+  if (S.waiting.length) {
+    const games = Object.fromEntries(S.players.map((p) => [p.id, p.games]));
+    parts.push(el("div", { class: "card" },
+      el("div", { class: "card-head" }, el("h2", {}, "Wartend"), el("span", { class: "muted" }, "in dieser Reihenfolge dran · Zahl = Spiele")),
+      el("div", { class: "chips" }, S.waiting.map((id) => el("span", { class: "chip waiting-chip" }, pname(id), el("b", {}, String(games[id])))))));
+  }
+  parts.push(el("p", { class: "rules" }, "Resultate: Satz 1 und 2 bis 21, Satz 3 bis 15 (nur bei 1:1), immer 2 Punkte Abstand. "
+    + "Erst ein oder zwei Sätze eingetragen = Zwischenstand (der Court bleibt belegt). "
+    + "Fehlt jemand: auf „abwesend“ setzen, Spiel streichen und neu ansetzen."));
+  return el("div", {}, parts);
+}
+
+function cancelGame(m) {
+  const msg = m.live ? `Spiel ${m.court} hat einen Zwischenstand. Trotzdem streichen?` : `Spiel ${m.court} streichen?`;
+  if (confirm(msg)) act("cancel_game", { match_id: m.id, force: Boolean(m.live) });
 }
 
 // ---- Nächste Runde einteilen
@@ -497,7 +577,7 @@ function matchBox(m, current) {
   const inputs = [];
   const rows = [m.team_a, m.team_b].map((team, side) => el("tr", { class: winner === side ? "winner" : "" },
     el("td", { class: "team" }, el("span", { class: "team-cell" }, el("span", { class: "tname" }, teamName(team)),
-      current ? swapButton(m.id, side ? "b" : "a") : null)),
+      current && S.mode !== "feld" ? swapButton(m.id, side ? "b" : "a") : null)),
     [0, 1, 2].map((i) => {
       if (!isEditing) return el("td", { class: "set" }, sets[i] ? String(sets[i][side]) : "–");
       const input = el("input", {
@@ -548,10 +628,13 @@ function matchBox(m, current) {
   const live = !r && m.live ? liveInfo(m.live) : null;
   const points = r ? `Punkte ${r.points[0]} : ${r.points[1]}`
     : live ? `Zwischenstand ${live.a}:${live.b} Sätze – Partie läuft`
-      : current ? `Teampunkte vor der Runde ${m.strength_a} : ${m.strength_b}` : "offen";
+      : S.mode === "feld" ? "läuft" : current ? `Teampunkte vor der Runde ${m.strength_a} : ${m.strength_b}` : "offen";
+  if (S.mode === "feld" && current && !r) {
+    foot.append(el("button", { class: "link danger", onclick: () => cancelGame(m) }, "Spiel streichen"));
+  }
   return el("div", { class: "match " + (r ? "done" : live ? "live" : "open") },
     el("div", { class: "match-head" },
-      el("span", { class: "court" }, current ? courtLabel(m) : `Runde ${m.id.match(/R(\d+)/)[1]} · ${courtLabel(m)}`,
+      el("span", { class: "court" }, current || S.mode === "feld" ? courtLabel(m) : `Runde ${m.id.match(/R(\d+)/)[1]} · ${courtLabel(m)}`,
         current && !r ? courtSelect(m) : null),
       el("span", { class: "points" }, points)),
     table,
@@ -637,6 +720,13 @@ function swapButton(match, side) {
 function renderHistory() {
   const box = $("#tab-history");
   if (S.error) { box.replaceChildren(el("div", { class: "notice err" }, S.error)); return; }
+  if (S.mode === "feld") {
+    const done = S.games.filter((g) => g.result).reverse();
+    box.replaceChildren(done.length ? el("div", { class: "card" },
+      el("div", { class: "card-head" }, el("h2", {}, "Gespielte Spiele"), el("span", { class: "muted" }, "neueste zuerst")),
+      done.map((m) => matchBox(m, false))) : el("div", { class: "card muted" }, "Noch kein Spiel fertig."));
+    return;
+  }
   const running = runningRound();
   const past = S.rounds.filter((r) => r !== running).reverse();
   if (!past.length) {
@@ -652,11 +742,30 @@ function renderHistory() {
 
 // ------------------------------------------------------------------ Spieler
 
+// ---- Turniermodus
+
+function renderTournamentMode() {
+  const locked = S.rounds.length > 0 || S.games.length > 0;
+  document.querySelectorAll("#tmode-switch button").forEach((b) => {
+    b.classList.toggle("on", b.dataset.tmode === S.mode);
+    b.disabled = locked && b.dataset.tmode !== S.mode;
+  });
+  $("#tmode-state").textContent = locked ? "festgelegt (es wurde schon gespielt)" : "";
+  $("#tmode-info").textContent = S.mode === "feld"
+    ? "Feld: keine Runden. Jeder frei gewordene Court bekommt sofort das nächste Spiel; wer am wenigsten gespielt hat, "
+      + "kommt dran (höchstens 1 Spiel Unterschied), Ähnlichstarke spielen zusammen. Rangliste nach Punkten pro Spiel."
+    : "Runden: Schweizer System in Runden – Teams einteilen, Runde starten, alle Resultate, nächste Runde.";
+}
+
 // ---- Courts
 
 function renderCourts() {
   const courts = S.courts || [];
   $("#court-count").textContent = courts.length ? `${courts.length} Courts` : "keine Liste";
+  $("#court-hint").textContent = S.mode === "feld"
+    ? "Feld-Modus: Auf jedem Court läuft immer ein Spiel; ist es fertig, kommt sofort das nächste."
+    : "Weniger Courts als Partien: Die Partien werden zufällig verteilt, mehrere spielen nacheinander auf demselben Court. "
+      + "Ohne Liste bekommt jede Partie ihren eigenen Court.";
   $("#court-list").replaceChildren(...(courts.length ? courts.map((c) => el("span", { class: "chip court-chip" }, c,
     el("button", {
       class: "chip-x", title: `${c} entfernen`, "aria-label": `${c} entfernen`,
@@ -685,7 +794,12 @@ function courtLabel(m) {
 function courtSelect(m) {
   const courts = S.courts || [];
   if (!courts.length) return null;
-  const options = courts.includes(m.court_name) ? courts : [m.court_name, ...courts];
+  let options = courts.includes(m.court_name) ? courts : [m.court_name, ...courts];
+  if (S.mode === "feld") {
+    const free = S.court_status.filter((c) => !c.game).map((c) => c.name);
+    if (!free.length) return null;
+    options = [m.court_name, ...free];
+  }
   return el("select", {
     class: "court-select", title: "Court ändern", "aria-label": "Court ändern",
     onchange: (e) => act("set_match_court", { match_id: m.id, court_name: e.target.value }),
@@ -699,22 +813,25 @@ function renderPlayers() {
   $("#player-count").textContent = `${active} anwesend · ${S.players.length - active} abwesend`;
   if (document.activeElement !== $("#tournament-name")) $("#tournament-name").value = S.name;
   renderCourts();
+  renderTournamentMode();
   if (!S.players.length) {
     box.replaceChildren(el("p", { class: "muted" }, "Noch keine Spieler. Oben Namen eingeben."));
     return;
   }
   const players = [...S.players].sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
   const standings = Object.fromEntries(S.standings.map((s) => [s.player_id, s]));
+  const feld = S.mode === "feld";
   box.replaceChildren(el("table", { class: "players" },
     el("thead", {}, el("tr", {},
-      el("th", { class: "hide-sm" }, "Rang"), el("th", {}, "Name"), el("th", {}, "m/w"), el("th", { class: "num" }, "Punkte"),
-      el("th", { class: "num hide-sm" }, "Partien"), el("th", {}, "Status"), el("th", {}, ""))),
+      el("th", { class: "hide-sm" }, "Rang"), el("th", {}, "Name"), el("th", {}, "m/w"),
+      el("th", { class: "num" }, feld ? "Pkt/Sp" : "Punkte"),
+      el("th", { class: "num hide-sm" }, feld ? "Spiele" : "Partien"), el("th", {}, "Status"), el("th", {}, ""))),
     el("tbody", {}, players.map((p) => el("tr", { class: p.active ? "" : "absent" },
       el("td", { class: "hide-sm" }, `${p.rank}.`),
       el("td", { class: "name" }, p.name),
       el("td", {}, genderToggle(p)),
-      el("td", { class: "num" }, String(p.points)),
-      el("td", { class: "num hide-sm" }, String(standings[p.id] ? standings[p.id].matches : 0)),
+      el("td", { class: "num" }, feld ? (standings[p.id] ? standings[p.id].points_per_game.toFixed(2) : "–") : String(p.points)),
+      el("td", { class: "num hide-sm" }, String(feld ? p.games : standings[p.id] ? standings[p.id].matches : 0)),
       el("td", {}, el("button", {
         class: "status-toggle " + (p.active ? "here" : "away"),
         title: p.active ? "Als abwesend markieren" : "Als anwesend markieren",
@@ -826,5 +943,8 @@ $("#login").addEventListener("submit", login);
 $("#login-local").addEventListener("click", () => enterLocal().then(showApp));
 $("#sync").addEventListener("click", () => showTab("file"));
 document.querySelectorAll("#mode-switch button").forEach((b) => b.addEventListener("click", () => switchMode(b.dataset.mode)));
+document.querySelectorAll("#tmode-switch button").forEach((b) => b.addEventListener("click", () => {
+  if (b.dataset.tmode !== S.mode) { draft = null; act("set_mode", { mode: b.dataset.tmode }); }
+}));
 
 boot();

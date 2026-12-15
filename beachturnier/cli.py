@@ -55,6 +55,15 @@ Befehle (Namen dürfen abgekürzt werden, solange eindeutig: "ann" = Anna)
     res r2c1 21:17 21:19         Korrektur in einer früheren Runde (Runde 2, Court 1)
     Regeln: Satz 1+2 bis 21, Satz 3 bis 15, immer 2 Punkte Abstand
 
+  Feld-Modus (keine Runden: jeder freie Court bekommt sofort das nächste Spiel)
+    modus feld                   Feld-Modus einschalten (vor dem ersten Spiel; Courts nötig)
+    start                        Alle freien Courts belegen
+    spiele                       Courts, laufende Spiele, Warteschlange
+    res 12 21:18 21:15           Resultat für Spiel 12 – der Court bekommt sofort das nächste
+    weiter A                     Nächstes Spiel auf Court A von Hand ansetzen
+    streichen 12                 Spiel 12 streichen (z.B. jemand fehlt: erst 'abwesend')
+    schluss / schluss aus        Keine neuen Spiele mehr ansetzen (Turnierende)
+
   Sonstiges
     tabelle                      Rangliste (Spieler)
     tabelle teams                Team-Wertung: nur Partien, die ein Team zusammen gespielt hat
@@ -333,14 +342,27 @@ class Shell(cmd.Cmd):
             t.clear_result(match.id)
             self.out(f"Resultat von {match.id} gelöscht.")
             return
+        games_before = len(t.games)
         t.record_result(match.id, parts[1])
         r = match.result
+        if r is None:
+            self.out(f"{match.id}: Zwischenstand gespeichert.")
+            return
         points = match_points(r)
         a, b = _team_name(t, match.team_a), _team_name(t, match.team_b)
         winner, loser = (a, b) if r.sets_a > r.sets_b else (b, a)
         sets = f"{max(r.sets_a, r.sets_b)}:{min(r.sets_a, r.sets_b)}"
         self.out(f"{match.id}: {winner} gewinnt {sets} gegen {loser}   "
                  f"(+{max(points)} / +{min(points)} Punkte)")
+        if t.mode == "feld":
+            if len(t.games) > games_before:
+                self.out("Nächstes Spiel:")
+                self._show_game(t, t.games[-1])
+            elif t.closed:
+                self.out("Schluss – kein neues Spiel angesetzt.")
+            else:
+                self.out(f"Kein neues Spiel auf {match.court_name}: zu wenige wartende Spieler.")
+            return
         rnd = t.current_round
         open_courts = [str(m.court) for m in rnd.matches if not m.finished]
         if open_courts:
@@ -355,7 +377,9 @@ class Shell(cmd.Cmd):
     @_command(mutating=False)
     def do_tabelle(self, t: Tournament, arg: str) -> None:
         rnd = t.current_round
-        if rnd is None:
+        if t.mode == "feld":
+            title = f"Rangliste nach {sum(m.finished for m in t.games)} Spielen (Wertung pro Spiel)"
+        elif rnd is None:
             title = "Rangliste (noch keine Runde)"
         elif rnd.finished:
             title = f"Rangliste nach Runde {rnd.number}"
@@ -370,6 +394,17 @@ class Shell(cmd.Cmd):
         standings = [s for s in t.standings() if s.active or s.matches or s.byes]
         w = max([len(s.name) for s in standings] + [4])
         self.out(f"{t.name} – {title}", "")
+        if t.mode == "feld":
+            self.out(f" Rg  {'Name':<{w}}  Pkt/Sp  Pkt  Sp   S  N  Sätze  Bälle  Buchh/Sp")
+            for s in standings:
+                name = s.name + ("*" if not s.active else "")
+                self.out(
+                    f"{s.rank:>3}. {name:<{w}}  {s.points_per_game:>6.2f}  {s.points:>3}  {s.matches:>2}"
+                    f"  {s.wins:>2} {s.losses:>2}  {s.set_diff:>+5}  {s.ball_diff:>+5}  {s.buchholz_per_game:>8.2f}"
+                )
+            self.out("", "Pkt/Sp=Punkte pro Spiel (zählt für den Rang) Buchh/Sp=Ø Punkte pro Spiel der Gegner"
+                     + ("  *=abwesend" if any(not s.active for s in standings) else ""))
+            return
         self.out(f" Rg  {'Name':<{w}}  Pkt  Sp   S  N  FL  Sätze  Bälle  Buchh")
         for s in standings:
             name = s.name + ("*" if not s.active else "")
@@ -398,6 +433,9 @@ class Shell(cmd.Cmd):
     @_command(mutating=False)
     def do_status(self, t: Tournament, arg: str) -> None:
         self.out(f"Turnier: {t.name}  –  {len(t.active_players())} aktive Spieler  –  Datei: {self.path}")
+        if t.mode == "feld":
+            self._show_games(t)
+            return
         rnd = t.current_round
         if rnd is None:
             self.out("Noch keine Runde. Spieler erfassen, dann 'vorschlag' und 'runde'.")
@@ -405,6 +443,70 @@ class Shell(cmd.Cmd):
             self.out(f"Runde {rnd.number} ist abgeschlossen. Nächste Runde mit 'vorschlag'.")
         else:
             self._show_round(t, rnd)
+
+    # ------------------------------------------------------------------ Feld-Modus
+
+    @_command(mutating=True)
+    def do_modus(self, t: Tournament, arg: str) -> None:
+        if not arg:
+            self.out(f"Modus: {t.mode}")
+            return
+        t.set_mode(arg.strip().lower())
+        self.out(f"Modus: {t.mode}" + ("  (Courts eintragen mit 'courts A, B', dann 'start')" if t.mode == "feld" else ""))
+
+    @_command(mutating=True)
+    def do_start(self, t: Tournament, arg: str) -> None:
+        for m in t.start_games():
+            self._show_game(t, m)
+
+    @_command(mutating=True)
+    def do_weiter(self, t: Tournament, arg: str) -> None:
+        if not arg:
+            raise TournamentError("Format: weiter <court>, z.B. weiter A")
+        self._show_game(t, t.next_game(arg))
+
+    @_command(mutating=True)
+    def do_streichen(self, t: Tournament, arg: str) -> None:
+        match = _find_match(t, arg.strip())
+        t.cancel_game(match.id, force=self.confirm_live(match))
+        self.out(f"Spiel {match.court} gestrichen. Neu ansetzen mit: weiter {match.court_name}")
+
+    def confirm_live(self, match: Match) -> bool:
+        if not match.live:
+            return False
+        if not self._confirm(f"Spiel {match.court} hat einen Zwischenstand. Trotzdem streichen?"):
+            raise _Abort()
+        return True
+
+    @_command(mutating=True)
+    def do_schluss(self, t: Tournament, arg: str) -> None:
+        t.set_closed(arg.strip().lower() not in ("aus", "nein", "n"))
+        self.out("Schluss: keine neuen Spiele mehr." if t.closed else "Spielbetrieb läuft weiter.")
+
+    @_command(mutating=False)
+    def do_spiele(self, t: Tournament, arg: str) -> None:
+        self._show_games(t)
+
+    def _show_game(self, t: Tournament, m: Match) -> None:
+        result = _result_text(m) if m.finished else ("läuft " + " ".join(f"{a}:{b}" for a, b in m.live) if m.live else "offen")
+        self.out(f"  Spiel {m.court} ({m.court_name}):  {_team_name(t, m.team_a)}  vs  {_team_name(t, m.team_b)}   {result}")
+
+    def _show_games(self, t: Tournament) -> None:
+        if t.mode != "feld":
+            raise TournamentError("Nur im Feld-Modus ('modus feld')")
+        count = t.games_played()
+        for court in t.courts:
+            game = next((m for m in t.open_games() if m.court_name == court), None)
+            if game:
+                self._show_game(t, game)
+            else:
+                self.out(f"  {court}: frei" + ("" if t.closed else f"  (weiter {court})"))
+        waiting = t.waiting_players()
+        if waiting:
+            self.out("Wartend: " + ", ".join(f"{p.name} ({count[p.id]})" for p in waiting))
+        done = sum(m.finished for m in t.games)
+        self.out(f"{done} Spiele fertig" + (" – SCHLUSS, keine neuen Spiele" if t.closed else "")
+                 + ".  (Zahl in Klammern = gespielte Spiele)")
 
     def _show_round(self, t: Tournament, rnd: Round) -> None:
         before = {s.player_id: s.points for s in t.standings(before_round=rnd.number)}
@@ -511,6 +613,12 @@ def _current(t: Tournament) -> Round:
 
 
 def _find_match(t: Tournament, ref: str) -> Match:
+    if t.mode == "feld":
+        number = ref.lower().lstrip("s")
+        for match in t.games:
+            if number.isdigit() and match.court == int(number):
+                return match
+        raise TournamentError(f"Spiel {ref} gibt es nicht")
     if m := re.fullmatch(r"r(\d+)-?c(\d+)", ref.lower()):
         return t.match(f"R{m.group(1)}-C{m.group(2)}")
     if not ref.isdigit():

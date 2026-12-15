@@ -12,7 +12,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Iterable, Optional, Sequence, Union
 
-from . import pairing
+from . import feld, pairing
 from .models import Match, Player, Result, Round, TeamIds
 from .scoring import live_sets_from_text, match_points, parse_result, result_from_set_scores, split_live
 
@@ -26,6 +26,7 @@ GENDER_ALIASES = {"m": "m", "mann": "m", "männlich": "m", "w": "w", "f": "w", "
 # Gleichgeschlechtliches Team kostet so viel, dass möglichst viele Mixed-Teams immer
 # Vorrang haben – vor Rang-Nähe und vor dem Vermeiden wiederholter Partner.
 MIXED_PENALTY = 1e9
+MODES = ("runden", "feld")
 
 
 class TournamentError(ValueError):
@@ -48,6 +49,9 @@ class Standing:
     balls_lost: int = 0
     byes: int = 0  # Runden ohne Spiel (Freilos-Team oder pausiert)
     buchholz: int = 0  # Summe der aktuellen Punkte aller bisherigen Gegner
+    # Feld-Modus: Punkte pro Spiel und Buchholz pro Spiel (Ø Punkte pro Spiel der Gegner)
+    points_per_game: float = 0.0
+    buchholz_per_game: float = 0.0
 
     @property
     def set_diff(self) -> int:
@@ -59,6 +63,11 @@ class Standing:
 
     def sort_key(self) -> tuple:
         return (-self.points, -self.buchholz, -self.set_diff, -self.ball_diff, self.name.lower())
+
+    def sort_key_per_game(self) -> tuple:
+        """Feld-Modus: nicht alle haben gleich viele Spiele -> Wertung pro Spiel."""
+        return (-round(self.points_per_game, 9), -round(self.buchholz_per_game, 9),
+                -self.set_diff, -self.ball_diff, self.name.lower())
 
     def to_dict(self) -> dict:
         return {
@@ -78,6 +87,8 @@ class Standing:
             "ball_diff": self.ball_diff,
             "byes": self.byes,
             "buchholz": self.buchholz,
+            "points_per_game": round(self.points_per_game, 3),
+            "buchholz_per_game": round(self.buchholz_per_game, 3),
         }
 
 
@@ -145,6 +156,7 @@ class Tournament:
         bye_points: int = 2,
         rematch_penalty: float = 10.0,
         partner_penalty: float = 100.0,
+        game_tolerance: int = 1,
     ):
         """
         bye_points: Punkte für Spieler, die eine Runde aussetzen müssen
@@ -152,6 +164,8 @@ class Tournament:
         rematch_penalty: Strafkosten pro früherer Begegnung zweier Spieler als
             Gegner. Zum Vergleich: Punktdifferenz d zwischen zwei Teams kostet d².
         partner_penalty: Strafkosten für wiederholte Partner (nur Team-Vorschlag).
+        game_tolerance: Feld-Modus – wie viele Spiele mehr jemand haben darf als der wartende
+            Spieler mit den wenigsten Spielen, um trotzdem ausgewählt zu werden.
         """
         self.name = name
         self.bye_points = bye_points
@@ -164,6 +178,12 @@ class Tournament:
         # Gibt es weniger Courts als Partien, teilen sich Partien einen Court (Zuteilung zufällig).
         self.courts: list[str] = []
         self.rng = random.Random()
+        # Turniermodus: "runden" (Schweizer System in Runden) oder "feld" (keine Runden:
+        # jeder frei gewordene Court bekommt sofort das nächste Spiel, siehe feld.py)
+        self.mode = "runden"
+        self.games: list[Match] = []  # Feld-Modus: alle Spiele in Startreihenfolge
+        self.game_tolerance = game_tolerance
+        self.closed = False  # Feld-Modus: Schluss – keine neuen Spiele mehr
 
     # ------------------------------------------------------------------ Spieler
 
@@ -227,11 +247,11 @@ class Tournament:
     def set_match_court(self, match_id: str, court_name: str) -> Match:
         """Eine Partie von Hand auf einen bestimmten Court legen."""
         match = self.match(match_id)
-        for c in self.courts:
-            if c.lower() == " ".join(court_name.split()).lower():
-                match.court_name = c
-                return match
-        raise TournamentError(f"Court {court_name!r} gibt es nicht")
+        court = self._court(court_name)
+        if match in self.games and not match.finished and court not in self.free_courts() and court != match.court_name:
+            raise TournamentError(f"Auf {court} läuft schon ein Spiel")
+        match.court_name = court
+        return match
 
     def court_turns(self, rnd: Round) -> dict[str, tuple[int, int]]:
         """Partie-ID -> (Reihenfolge auf ihrem Court, Anzahl Partien auf dem Court)."""
@@ -277,7 +297,8 @@ class Tournament:
     def remove_player(self, player_id: str) -> None:
         """Nur möglich, solange der Spieler in keiner Runde vorkommt (sonst deaktivieren)."""
         self._player(player_id)
-        if any(player_id in self._players_in_round(r) for r in self.rounds):
+        if any(player_id in self._players_in_round(r) for r in self.rounds) or any(
+                player_id in m.team_a + m.team_b for m in self.games):
             raise TournamentError("Spieler hat bereits gespielt – bitte deaktivieren statt löschen")
         del self.players[player_id]
 
@@ -297,6 +318,8 @@ class Tournament:
         Punktzahl gegeneinander, Wiederholungsbegegnungen werden vermieden)
         und weist die Courts zu (Court 1 = stärkste Partie).
         """
+        if self.mode == "feld":
+            raise TournamentError("Im Feld-Modus gibt es keine Runden – Spiele über die Courts starten")
         if self.current_round and not self.current_round.finished:
             raise TournamentError(f"Runde {self.current_round.number} ist noch nicht abgeschlossen")
         team_list = self._validate_teams(teams)
@@ -426,11 +449,126 @@ class Tournament:
             raise TournamentError("Runde hat bereits Ergebnisse – mit force=True trotzdem verwerfen")
         return self.rounds.pop()
 
+    # ------------------------------------------------------------------ Feld-Modus
+
+    def set_mode(self, mode: str) -> None:
+        """Turniermodus wechseln – nur solange noch nichts gespielt wurde."""
+        if mode not in MODES:
+            raise TournamentError(f"Modus muss {' oder '.join(MODES)} sein")
+        if mode != self.mode and (self.rounds or self.games):
+            raise TournamentError("Der Modus kann nur vor dem ersten Spiel bzw. der ersten Runde geändert werden")
+        self.mode = mode
+
+    def open_games(self) -> list[Match]:
+        """Feld-Modus: laufende Spiele (ohne Endresultat)."""
+        return [m for m in self.games if not m.finished]
+
+    def free_courts(self) -> list[str]:
+        busy = {(m.court_name or "").lower() for m in self.open_games()}
+        return [c for c in self.courts if c.lower() not in busy]
+
+    def games_played(self) -> dict[str, int]:
+        """Feld-Modus: Spiele pro Spieler (fertige + laufende)."""
+        count = {pid: 0 for pid in self.players}
+        for m in self.games:
+            for pid in m.team_a + m.team_b:
+                count[pid] = count.get(pid, 0) + 1
+        return count
+
+    def waiting_players(self) -> list[Player]:
+        """Feld-Modus: aktive Spieler, die gerade nicht spielen – in der Reihenfolge, in der
+        sie (ohne Stärke-Überlegungen) drankämen: wenigste Spiele, am längsten nicht gespielt."""
+        playing = {pid for m in self.open_games() for pid in m.team_a + m.team_b}
+        count, last = self.games_played(), self._last_game()
+        waiting = [p for p in self.active_players() if p.id not in playing]
+        return sorted(waiting, key=lambda p: (count[p.id], last.get(p.id, 0)))
+
+    def next_game(self, court_name: str) -> Match:
+        """Feld-Modus: nächstes Spiel für einen freien Court berechnen (siehe feld.py)."""
+        if self.mode != "feld":
+            raise TournamentError("Nur im Feld-Modus")
+        court = self._court(court_name)
+        if court not in self.free_courts():
+            raise TournamentError(f"Auf {court} läuft noch ein Spiel")
+        waiting = self.waiting_players()
+        if len(waiting) < 4:
+            raise TournamentError(f"Zu wenige wartende Spieler für {court} ({len(waiting)} von 4)")
+        count, last = self.games_played(), self._last_game()
+        # Wer später kommt (oder lange abwesend war), bekommt Vorrang, aber keine Spiele
+        # "nachgeliefert" – sonst müsste er pausenlos durchspielen.
+        active_counts = sorted(count[p.id] for p in self.active_players())
+        floor = active_counts[len(active_counts) // 2] - 1
+        standings = {s.player_id: s for s in self.standings()}
+        candidates = [
+            feld.Candidate(p.id, max(count[p.id], floor), standings[p.id].points, standings[p.id].matches,
+                           last.get(p.id, 0), p.gender)
+            for p in waiting
+        ]
+        history = self._history()
+        team_a, team_b = feld.pick_game(candidates, self.game_tolerance, history.partners,
+                                        history.opponents, self.rng)
+        number = max((m.court for m in self.games), default=0) + 1
+        match = Match(id=f"S{number}", court=number, team_a=team_a, team_b=team_b, court_name=court)
+        self.games.append(match)
+        return match
+
+    def start_games(self) -> list[Match]:
+        """Feld-Modus: alle freien Courts belegen (z.B. zu Beginn)."""
+        if not self.courts:
+            raise TournamentError("Bitte zuerst die Courts eintragen")
+        started = []
+        for court in self.free_courts():
+            if len(self.waiting_players()) < 4:
+                break
+            started.append(self.next_game(court))
+        if not started:
+            raise TournamentError("Kein freier Court oder zu wenige wartende Spieler")
+        return started
+
+    def cancel_game(self, match_id: str, force: bool = False) -> Match:
+        """Feld-Modus: ein noch nicht beendetes Spiel streichen (z.B. jemand fehlt)."""
+        match = self.match(match_id)
+        if match not in self.games:
+            raise TournamentError(f"{match_id} ist kein Spiel im Feld-Modus")
+        if match.result:
+            raise TournamentError("Spiel hat schon ein Resultat – zuerst das Resultat löschen")
+        if match.live and not force:
+            raise TournamentError("Spiel hat einen Zwischenstand – mit force=True trotzdem streichen")
+        self.games.remove(match)
+        return match
+
+    def set_closed(self, closed: bool) -> None:
+        """Feld-Modus: Schluss – nach einem Resultat wird kein neues Spiel mehr angesetzt."""
+        self.closed = bool(closed)
+
+    def _auto_next(self, court_name: Optional[str]) -> Optional[Match]:
+        if self.closed or not court_name or len(self.waiting_players()) < 4:
+            return None
+        known = {c.lower() for c in self.courts}
+        if court_name.lower() not in known or court_name not in self.free_courts():
+            return None
+        return self.next_game(court_name)
+
+    def _court(self, name: str) -> str:
+        for c in self.courts:
+            if c.lower() == " ".join(name.split()).lower():
+                return c
+        raise TournamentError(f"Court {name!r} gibt es nicht")
+
+    def _last_game(self) -> dict[str, int]:
+        last: dict[str, int] = {}
+        for m in self.games:
+            for pid in m.team_a + m.team_b:
+                last[pid] = max(last.get(pid, 0), m.court)
+        return last
+
     def record_result(self, match_id: str, result: ResultInput) -> Match:
         """Ergebnis eintragen oder korrigieren (aus Sicht von team_a).
 
         Immer mit Satzresultaten: "21:18 17:21 15:12" oder [(21, 18), (17, 21), (15, 12)].
         Geprüft wird nach Beachvolleyball-Regeln (siehe scoring.py).
+        Feld-Modus: Ist damit ein laufendes Spiel fertig, bekommt sein Court sofort das
+        nächste Spiel (ausser nach "Schluss" oder wenn zu wenige Spieler warten).
         """
         match = self.match(match_id)
         if isinstance(result, str):
@@ -439,8 +577,11 @@ class Tournament:
                 match.result = None
                 match.live = live_sets_from_text(text) or None
                 return match
+        was_open = match.result is None
         match.result = _to_result(result)
         match.live = None
+        if was_open and self.mode == "feld" and match in self.games:
+            self._auto_next(match.court_name)
         return match
 
     def clear_result(self, match_id: str) -> Match:
@@ -454,12 +595,20 @@ class Tournament:
             for m in rnd.matches:
                 if m.id == match_id:
                     return m
+        for m in self.games:
+            if m.id == match_id:
+                return m
         raise TournamentError(f"Partie {match_id!r} existiert nicht")
 
     # ------------------------------------------------------------------ Auswertung
 
     def standings(self, before_round: Optional[int] = None) -> list[Standing]:
-        """Rangliste. before_round=N: Stand vor Runde N (nur Runden 1..N-1)."""
+        """Rangliste. before_round=N: Stand vor Runde N (nur Runden 1..N-1).
+
+        Runden-Modus: Punkte -> Buchholz -> Satzdifferenz -> Balldifferenz.
+        Feld-Modus: Punkte pro Spiel -> Buchholz pro Spiel -> Satz- -> Balldifferenz
+        (nicht alle haben gleich viele Spiele).
+        """
         rounds = self.rounds if before_round is None else self.rounds[: max(before_round - 1, 0)]
         stats = {
             pid: Standing(rank=0, player_id=pid, name=p.name, active=p.active)
@@ -467,39 +616,49 @@ class Tournament:
         }
         opponents_of: dict[str, list[str]] = {pid: [] for pid in self.players}
 
+        def add_match(m: Match) -> None:
+            r = m.result
+            pts_a, pts_b = match_points(r)
+            for team, opp, pts, s_won, s_lost, b_won, b_lost in (
+                (m.team_a, m.team_b, pts_a, r.sets_a, r.sets_b, r.balls_a, r.balls_b),
+                (m.team_b, m.team_a, pts_b, r.sets_b, r.sets_a, r.balls_b, r.balls_a),
+            ):
+                for pid in team:
+                    s = stats[pid]
+                    s.points += pts
+                    s.matches += 1
+                    s.wins += s_won > s_lost
+                    s.losses += s_won < s_lost
+                    s.sets_won += s_won
+                    s.sets_lost += s_lost
+                    s.balls_won += b_won
+                    s.balls_lost += b_lost
+                    opponents_of[pid].extend(opp)
+
         for rnd in rounds:
             for pid in rnd.sitting_out:
                 if pid in stats:
                     stats[pid].byes += 1
                     stats[pid].points += self.bye_points
             for m in rnd.matches:
-                if not m.result:
-                    continue
-                r = m.result
-                pts_a, pts_b = match_points(r)
-                for team, opp, pts, s_won, s_lost, b_won, b_lost in (
-                    (m.team_a, m.team_b, pts_a, r.sets_a, r.sets_b, r.balls_a, r.balls_b),
-                    (m.team_b, m.team_a, pts_b, r.sets_b, r.sets_a, r.balls_b, r.balls_a),
-                ):
-                    for pid in team:
-                        s = stats[pid]
-                        s.points += pts
-                        s.matches += 1
-                        s.wins += s_won > s_lost
-                        s.losses += s_won < s_lost
-                        s.sets_won += s_won
-                        s.sets_lost += s_lost
-                        s.balls_won += b_won
-                        s.balls_lost += b_lost
-                        opponents_of[pid].extend(opp)
+                if m.result:
+                    add_match(m)
+        for m in self.games:
+            if m.result:
+                add_match(m)
 
+        for s in stats.values():
+            s.points_per_game = s.points / s.matches if s.matches else 0.0
         for pid, opps in opponents_of.items():
             stats[pid].buchholz = sum(stats[o].points for o in opps if o in stats)
+            known = [stats[o].points_per_game for o in opps if o in stats]
+            stats[pid].buchholz_per_game = sum(known) / len(known) if known else 0.0
 
-        ordered = sorted(stats.values(), key=Standing.sort_key)
+        key = Standing.sort_key_per_game if self.mode == "feld" else Standing.sort_key
+        ordered = sorted(stats.values(), key=key)
         for i, s in enumerate(ordered):
             # Gleicher Rang bei komplett identischen Wertungen
-            same = i > 0 and s.sort_key()[:-1] == ordered[i - 1].sort_key()[:-1]
+            same = i > 0 and key(s)[:-1] == key(ordered[i - 1])[:-1]
             s.rank = ordered[i - 1].rank if same else i + 1
         return ordered
 
@@ -507,7 +666,7 @@ class Tournament:
         """Rangliste der Team-Kombinationen, die mindestens eine Partie mit
         Resultat zusammen gespielt haben (Reihenfolge der Spieler egal)."""
         teams: dict[frozenset, TeamStanding] = {}
-        for rnd in self.rounds:
+        for rnd in [*self.rounds, Round(number=0, matches=self.games)]:
             for m in rnd.matches:
                 if not m.result:
                     continue
@@ -600,10 +759,15 @@ class Tournament:
                 "bye_points": self.bye_points,
                 "rematch_penalty": self.rematch_penalty,
                 "partner_penalty": self.partner_penalty,
+                "game_tolerance": self.game_tolerance,
             },
+            "mode": self.mode,
+            "courts": self.courts,
+            "closed": self.closed,
             "next_player_no": self._next_player_no,
             "players": [p.to_dict() for p in self.players.values()],
             "rounds": [r.to_dict() for r in self.rounds],
+            "games": [m.to_dict() for m in self.games],
         }
 
     @classmethod
@@ -611,6 +775,10 @@ class Tournament:
         t = cls(name=d["name"], **d.get("settings", {}))
         t.players = {p["id"]: Player.from_dict(p) for p in d["players"]}
         t.rounds = [Round.from_dict(r) for r in d["rounds"]]
+        t.mode = d.get("mode", "runden")
+        t.courts = list(d.get("courts", []))
+        t.closed = d.get("closed", False)
+        t.games = [Match.from_dict(m) for m in d.get("games", [])]
         t._next_player_no = d.get("next_player_no", len(t.players) + 1)
         return t
 
@@ -640,7 +808,7 @@ class Tournament:
 
     def _history(self) -> _History:
         h = _History()
-        for rnd in self.rounds:
+        for rnd in [*self.rounds, Round(number=0, matches=self.games)]:
             for m in rnd.matches:
                 if not m.result:
                     continue

@@ -76,7 +76,8 @@ werden alle 5 s erneut gesendet (`persist` in `admin.js`).
 | `beachturnier/models.py` | Datenklassen Player (inkl. m/w), Match, Result, Round |
 | `beachturnier/scoring.py` | Ergebnis-Validierung, Text-Parser, Punktetabelle |
 | `beachturnier/pairing.py` | Minimum-Cost-Matching (exakt + Näherung), Pausen-Auswahl |
-| `beachturnier/tournament.py` | `Tournament`: zentrale API (Runden, Resultate, Ranglisten, Team-Vorschläge) |
+| `beachturnier/tournament.py` | `Tournament`: zentrale API (Runden, Feld-Modus, Resultate, Ranglisten, Team-Vorschläge) |
+| `beachturnier/feld.py` | Feld-Modus: wer spielt als Nächstes auf dem freien Court (Fairness, Mixed, Stärke) |
 | `beachturnier/textformat.py` | Textformat der Turnierdatei (lesen/schreiben, Fehler mit Zeilennummer) |
 | `beachturnier/storage.py` | Turnierdatei atomar speichern/laden (Text-UI) |
 | `beachturnier/cli.py` | Text-UI (`python3 turnier.py`) |
@@ -91,6 +92,7 @@ werden alle 5 s erneut gesendet (`persist` in `admin.js`).
 | `web/fighters/<spieler>/` | aufbereitet: `intro.mp4`, `avatar.jpg` (von `tools/build_fighters.py`) |
 | `tools/build_fighters.py` | `fighters-src/` → `web/fighters/` (Pillow + ffmpeg) |
 | `tools/build_site.py` | baut die Website nach `_site/` (+ Bild-Indizes) |
+| `tools/simulate_feld.py` | simuliert den Feld-Modus (prüft Fairness/Gewichte in `feld.py`) |
 | `supabase/` | Datenbank-Schema und Einrichtungsanleitung |
 | `tests/` | Python-Tests (`python3 -m unittest discover -s tests`) |
 | `tests/fake_supabase.py` | nachgebaute Supabase für Tests |
@@ -132,5 +134,20 @@ save(t, "turnier.txt"); t = load("turnier.txt")   # siehe "Turnierdatei"
 ```
 
 Die nächste Runde kann erst gestartet werden, wenn alle Partien der aktuellen Runde ein Ergebnis haben.
+
+**Feld-Modus** (keine Runden; Modus pro Turnier, festgelegt vor dem ersten Spiel):
+
+```python
+t.set_mode("feld"); t.set_courts(["Court A", "Court B"])
+t.start_games()                          # alle freien Courts belegen -> Spiele "S1", "S2"
+t.record_result("S1", "21:18 21:15")     # Endresultat: Court A bekommt sofort Spiel "S3"
+t.waiting_players(); t.open_games()      # Warteschlange, laufende Spiele
+t.cancel_game("S3"); t.next_game("Court A")
+t.set_closed(True)                       # Schluss: keine neuen Spiele mehr
+t.standings()                            # Rang nach Punkten pro Spiel (points_per_game)
+```
+
+Die Auswahl der vier Spieler steht in `beachturnier/feld.py` (Kostenfunktion mit Gewichten);
+Änderungen daran mit `python3 tools/simulate_feld.py` prüfen.
 `python3 example.py` zeigt einen kompletten Durchlauf.
 

@@ -94,6 +94,7 @@ async function boot() {
 function dataChanged() {
   if ($("#app").hidden) return;
   if (currentView === "scores" || currentView === "tournament") renderDisplay();
+  announceNewGames();
 }
 
 function startGame() {
@@ -102,6 +103,7 @@ function startGame() {
   $("#attract").hidden = true;
   $("#app").hidden = false;
   refresh();
+  markGamesSeen();
   showView("scores");
 }
 
@@ -123,7 +125,7 @@ function showView(name) {
   document.body.dataset.view = name;
   stopDisplayLoops();
   if (name === "preview") startPreview();
-  else if (name === "live") startLive();
+  else if (name === "live") { if (!announceNewGames()) startLive(); }
   else renderDisplay();
   wakeScreen(name === "preview" || name === "live");
 }

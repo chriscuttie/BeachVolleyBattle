@@ -7,6 +7,25 @@ const CANCEL = Symbol("cancel");
 let displayToken = 0;      // jede neue Anzeige bricht laufende Abläufe ab
 let scoreMode = "player";  // PUNKTESTAND: "player" oder "team"
 
+// Feld-Modus: neu angesetzte Spiele kündigt die Anzeige (in AKTUELLE RUNDE) automatisch an
+let introQueue = null;       // Spiele für die nächste PREVIEW (null = alle laufenden)
+const introSeen = new Set(); // schon angekündigte Spiele
+
+/** Bekannte Spiele merken, ohne sie anzukündigen (z.B. beim Start der Anzeige). */
+function markGamesSeen() {
+  for (const g of (S && S.games) || []) introSeen.add(g.id);
+}
+
+/** Neue laufende Spiele? Dann (nur in der Live-Ansicht) ihre Vorstellung abspielen. */
+function announceNewGames() {
+  if (!isFeld() || currentView !== "live") return false;
+  const fresh = runningGames().filter((g) => !introSeen.has(g.id));
+  if (!fresh.length) return false;
+  introQueue = fresh;
+  showView("preview");
+  return true;
+}
+
 function stopDisplayLoops() {
   displayToken++;
 }
@@ -38,22 +57,23 @@ function renderScoresView() {
 function scoresBoard(mode) {
   const team = mode === "team";
   const list = team ? S.team_standings : S.standings;
+  const perGame = !team && isFeld(); // Feld-Modus: Rang nach Punkten pro Spiel
   if (!list.length) {
     return el("p", { class: "empty" }, team ? "NOCH KEINE TEAM-RESULTATE" : "NOCH KEINE SPIELER");
   }
   const head = el("div", { class: "brow brow-head" },
     el("span", {}, "#"), el("span", {}, ""), el("span", {}, team ? "TEAM" : "NAME"),
-    el("span", {}, "PTS"), el("span", { class: "c-sp" }, "SP"), el("span", {}, "W-L"), el("span", {}, "SETS"),
+    el("span", {}, perGame ? "Ø" : "PTS"), el("span", { class: "c-sp" }, "SP"), el("span", {}, "W-L"), el("span", {}, "SETS"),
     el("span", { class: "c-bh" }, team ? "" : "BH"));
   const rows = list.map((s) => el("div", { class: `brow rank-${Math.min(s.rank, 4)}` },
     el("span", { class: "b-rank" }, ORDINAL(s.rank)),
     el("span", { class: "b-faces" }, (team ? s.player_ids.map(pname) : [s.name]).map((n) => avatar(n, "avatar-sm"))),
     el("span", { class: "b-name" }, s.name.toUpperCase()),
-    el("span", { class: "b-pts" }, String(s.points).padStart(3, "0")),
+    el("span", { class: "b-pts" }, perGame ? s.points_per_game.toFixed(2) : String(s.points).padStart(3, "0")),
     el("span", { class: "c-sp" }, String(s.matches)),
     el("span", {}, `${s.wins}-${s.losses}`),
     el("span", {}, `${s.sets_won}:${s.sets_lost}`),
-    el("span", { class: "c-bh" }, team ? "" : String(s.buchholz))));
+    el("span", { class: "c-bh" }, team ? "" : perGame ? s.buchholz_per_game.toFixed(1) : String(s.buchholz))));
   return el("div", { class: "board" + (list.length > 12 ? " two-col" : "") }, head, rows);
 }
 
@@ -66,6 +86,7 @@ function roundStatus(rnd) {
 
 function renderTournamentView() {
   const box = $("#tournament-board");
+  if (isFeld()) { box.replaceChildren(...feldTournament()); return; }
   if (!S.rounds.length) {
     box.replaceChildren(el("p", { class: "empty" }, "NOCH KEINE RUNDE GESPIELT"));
     return;
@@ -88,6 +109,20 @@ function renderTournamentView() {
 function courtText(m) {
   const name = (m.court_name || `Court ${m.court}`).toUpperCase();
   return m.court_turns > 1 ? `${name} #${m.court_turn}` : name;
+}
+
+/** Feld-Modus: oben die laufenden Spiele (pro Court), darunter alle fertigen, neueste zuerst. */
+function feldTournament() {
+  const running = runningGames();
+  const done = S.games.filter((g) => g.result).reverse();
+  if (!S.games.length) return [el("p", { class: "empty" }, "NOCH KEIN SPIEL GESTARTET")];
+  const section = (title, status, cls, games) => el("section", { class: "t-round" },
+    el("div", { class: "t-head" }, el("h3", {}, title), el("span", { class: `t-status ${cls}` }, status)),
+    el("div", { class: "t-grid" }, games.map((m) => tournamentMatch(m, m.court))));
+  return [
+    running.length ? section("NOW PLAYING", S.closed ? "LETZTE SPIELE" : `${running.length} COURTS`, "st-live", running) : null,
+    done.length ? section("RESULTS", `${done.length} SPIELE`, "st-done", done) : null,
+  ].filter(Boolean);
 }
 
 function tournamentMatch(m, gameNo) {
@@ -126,8 +161,8 @@ function vsFrame(rnd, m, gameNo, total) {
   return el("div", { class: "vs-frame" + (r ? " decided" : "") },
     el("div", { class: "vs-bolt", "aria-hidden": "true" }),
     el("div", { class: "vs-head", "data-step": "head" },
-      el("span", {}, `ROUND ${rnd.number}`),
-      el("span", { class: "vs-game" }, `GAME ${gameNo}${total ? `/${total}` : ""}`),
+      el("span", {}, rnd.feld ? "BATTLE" : `ROUND ${rnd.number}`),
+      el("span", { class: "vs-game" }, rnd.feld ? `GAME ${m.court}` : `GAME ${gameNo}${total ? `/${total}` : ""}`),
       el("span", {}, courtText(m))),
     team(m.team_a, "a"),
     el("div", { class: "vs-center", "data-step": "vs" }, "VS"),
@@ -163,24 +198,29 @@ async function startPreview() {
   const token = displayToken;
   const stage = $("#preview-stage");
   stage.replaceChildren();
-  const rnd = runningRound();
+  // Feld-Modus: die neu angesetzten Spiele (automatisch) bzw. alle laufenden (von Hand gestartet)
+  const queue = introQueue;
+  introQueue = null;
+  const rnd = isFeld() ? (queue || runningGames()).length ? feldRound(queue || runningGames()) : null : runningRound();
+  if (rnd && rnd.feld) rnd.matches.forEach((m) => introSeen.add(m.id));
   if (!rnd) {
     stage.append(el("div", { class: "stage-msg" },
-      el("div", { class: "callout static" }, "NO NEXT ROUND"),
-      el("p", {}, "Im Admin-Tool die nächste Runde einteilen, dann hier die PREVIEW abspielen.")));
+      el("div", { class: "callout static" }, isFeld() ? "NO GAME" : "NO NEXT ROUND"),
+      el("p", {}, isFeld() ? "Im Admin-Tool die Spiele starten – neue Spiele werden hier automatisch angekündigt."
+        : "Im Admin-Tool die nächste Runde einteilen, dann hier die PREVIEW abspielen.")));
     return;
   }
   preloadFighters(rnd);
   try {
     stage.append(el("div", { class: "vs-bolt solo", "aria-hidden": "true" }));
     await waitFor(token, 500);
-    await callout(token, stage, `ROUND ${rnd.number}`, sfx.round, 2200);
+    await callout(token, stage, rnd.feld ? "NEXT GAME" + (rnd.matches.length > 1 ? "S" : "") : `ROUND ${rnd.number}`, sfx.round, 2200);
     for (const [i, m] of rnd.matches.entries()) {
       const frame = vsFrame(rnd, m, i + 1, rnd.matches.length);
       frame.classList.add("preview");
       stage.replaceChildren(frame);
       await waitFor(token, 400);
-      await callout(token, stage, `GAME ${i + 1}`, sfx.whoosh, 1700);
+      await callout(token, stage, rnd.feld ? (m.court_name || `GAME ${m.court}`).toUpperCase() : `GAME ${i + 1}`, sfx.whoosh, 1700);
       frame.querySelector('[data-step="head"]').classList.add("on");
       const steps = [["a1", sfx.punch, 1300], ["aand", sfx.blip, 900], ["a2", sfx.punch, 1300],
         ["versus", null, 0], ["b1", sfx.punch, 1300], ["band", sfx.blip, 900], ["b2", sfx.punch, 1300]];
@@ -278,7 +318,7 @@ async function startLive() {
   try {
     for (;;) {
       if (bridge) S = JSON.parse(bridge.state()); // immer den neuesten Stand zeigen
-      const rnd = S.error ? null : currentRound();
+      const rnd = S.error ? null : isFeld() ? (runningGames().length ? feldRound(runningGames()) : null) : currentRound();
       if (rnd && index < rnd.matches.length) {
         const frame = vsFrame(rnd, rnd.matches[index], index + 1, rnd.matches.length);
         frame.classList.add("full");

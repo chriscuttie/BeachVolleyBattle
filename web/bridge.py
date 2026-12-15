@@ -68,10 +68,22 @@ def state():
             "bye_team": list(rnd.bye_team) if rnd.bye_team else None,
             "resting": rnd.resting,
         })
+    games_played = t.games_played()
+    now = {s.player_id: s.points for s in standings}
+    open_ids = {m.id for m in t.open_games()}
     return json.dumps({
         "name": t.name,
+        "mode": t.mode,  # "runden" oder "feld"
+        "closed": t.closed,  # Feld-Modus: Schluss, keine neuen Spiele
         "bye_points": t.bye_points,
         "courts": t.courts,
+        # Feld-Modus: alle Spiele in Startreihenfolge, Courts mit laufendem Spiel, Warteschlange
+        "games": [dict(_match_json(m, now, {}), running=m.id in open_ids) for m in t.games],
+        "court_status": [
+            {"name": c, "game": next((m.id for m in t.open_games() if m.court_name == c), None)}
+            for c in t.courts
+        ] if t.mode == "feld" else [],
+        "waiting": [p.id for p in t.waiting_players()] if t.mode == "feld" else [],
         "players": [
             {
                 "id": p.id,
@@ -80,7 +92,8 @@ def state():
                 "gender": p.gender,
                 "points": by_id[p.id].points,
                 "rank": by_id[p.id].rank,
-                "played": p.id in played,
+                "played": p.id in played or games_played.get(p.id, 0) > 0,
+                "games": games_played.get(p.id, 0),  # Feld-Modus: fertige + laufende Spiele
             }
             for p in t.players.values()
         ],
@@ -216,15 +229,58 @@ def start_round(teams):
     return _mutate(fn)
 
 
+def _names(t, team):
+    return " / ".join(t.players[p].name for p in team)
+
+
+def _game_text(t, m):
+    return f"{m.court_name}: {_names(t, m.team_a)} vs {_names(t, m.team_b)}"
+
+
 def record_result(match_id, result):
     def fn(t):
+        games_before = len(t.games)
         m = t.record_result(match_id, result)
         if m.result is None:
             return "Zwischenstand gespeichert" if m.live else "Zwischenstand gelöscht"
         pa, pb = match_points(m.result)
-        names = lambda team: " / ".join(t.players[p].name for p in team)
-        winner, loser = (m.team_a, m.team_b) if pa > pb else (m.team_b, m.team_a)
-        return f"{names(winner)} gewinnen {max(m.result.sets_a, m.result.sets_b)}:{min(m.result.sets_a, m.result.sets_b)}"
+        winner = m.team_a if pa > pb else m.team_b
+        text = f"{_names(t, winner)} gewinnen {max(m.result.sets_a, m.result.sets_b)}:{min(m.result.sets_a, m.result.sets_b)}"
+        if len(t.games) > games_before:  # Feld-Modus: Court hat sofort das nächste Spiel
+            text += f" · Nächstes Spiel auf {_game_text(t, t.games[-1])}"
+        return text
+    return _mutate(fn)
+
+
+# ---- Feld-Modus
+
+def set_mode(mode):
+    def fn(t):
+        t.set_mode(mode)
+        return "Feld-Modus: keine Runden, jeder freie Court bekommt sofort das nächste Spiel" if mode == "feld" \
+            else "Runden-Modus"
+    return _mutate(fn)
+
+
+def start_games():
+    def fn(t):
+        started = t.start_games()
+        return f"{len(started)} Spiele gestartet"
+    return _mutate(fn)
+
+
+def next_game(court_name):
+    return _mutate(lambda t: "Nächstes Spiel auf " + _game_text(t, t.next_game(court_name)))
+
+
+def cancel_game(match_id, force=False):
+    return _mutate(lambda t: f"Spiel {t.cancel_game(match_id, force=force).court} gestrichen")
+
+
+def set_closed(closed):
+    def fn(t):
+        t.set_closed(closed)
+        return "Schluss: es werden keine neuen Spiele mehr angesetzt" if closed else "Spielbetrieb läuft weiter"
     return _mutate(fn)
 
 
@@ -257,7 +313,7 @@ def undo():
 
 _API = {f.__name__: f for f in (
     add_players, set_active, set_gender, rename_player, remove_player, set_name, set_courts,
-    set_match_court, suggest,
+    set_match_court, suggest, set_mode, start_games, next_game, cancel_game, set_closed,
     start_round, record_result, clear_result, swap_teams, cancel_round, undo,
 )}
 

@@ -60,6 +60,7 @@ _SETTINGS = {
     "freilos-punkte": ("bye_points", int),
     "rematch-strafe": ("rematch_penalty", float),
     "partner-strafe": ("partner_penalty", float),
+    "spiel-toleranz": ("game_tolerance", int),
 }
 _ROUND_RE = re.compile(r"runde\s+(\d+)\s*(\(\s*manuell\s*\))?\s*:", re.I)
 _COURT_RE = re.compile(r"court\s+(\d+)\s*:(.*)", re.I)  # ältere/einfache Form: eigener Court pro Partie
@@ -85,6 +86,11 @@ def dumps(t: Tournament) -> str:
     out.append(f"freilos-punkte: {t.bye_points}")
     out.append(f"rematch-strafe: {_num(t.rematch_penalty)}")
     out.append(f"partner-strafe: {_num(t.partner_penalty)}")
+    if t.mode != "runden":
+        out.append(f"modus: {t.mode}")
+        out.append(f"spiel-toleranz: {t.game_tolerance}")
+        if t.closed:
+            out.append("schluss: ja")
     if t.courts:
         out.append(f"courts: {', '.join(t.courts)}")
 
@@ -109,6 +115,16 @@ def dumps(t: Tournament) -> str:
             out.append(f"  freilos:  {team(rnd.bye_team)}")
         if rnd.resting:
             out.append(f"  pause:    {', '.join(name(p) for p in rnd.resting)}")
+
+    if t.games:
+        out += ["", "spiele:"]
+        heads = {m.id: f"spiel {m.court}" + (f" ({m.court_name})" if m.court_name else "") + ":" for m in t.games}
+        width_h = max(len(h) for h in heads.values())
+        width_a = max(len(team(m.team_a)) for m in t.games)
+        width_b = max(len(team(m.team_b)) for m in t.games)
+        for m in t.games:
+            out.append(f"  {heads[m.id]:<{width_h}}  {team(m.team_a):<{width_a}}  vs  "
+                       f"{team(m.team_b):<{width_b}}  {_result_text(m)}")
     return "\n".join(out) + "\n"
 
 
@@ -135,6 +151,8 @@ def loads(text: str) -> Tournament:
     settings: dict = {}
     courts: list[str] = []
     courts_line: Optional[tuple[int, str]] = None
+    mode, closed = "runden", False
+    games: list[tuple] = []  # Feld-Modus: (nummer, court, text, zeile, rohtext)
     players: list[tuple[str, bool, Optional[str], int, str]] = []  # (name, aktiv, m/w, zeile, rohtext)
     rounds: list[dict] = []
     section: Optional[str] = None
@@ -158,21 +176,36 @@ def loads(text: str) -> Tournament:
         if line.lower() == "spieler:":
             section = "spieler"
             continue
+        if line.lower() == "spiele:":
+            section = "spiele"
+            continue
         if m := _COURT_RE.fullmatch(line):
             if section != "runde":
                 raise err("'court' gehört unter eine 'runde N:'-Zeile")
             rounds[-1]["matches"].append((int(m.group(1)), None, m.group(2), line_no, raw))
             continue
         if m := _GAME_RE.fullmatch(line):
-            if section != "runde":
-                raise err("'spiel' gehört unter eine 'runde N:'-Zeile")
             court_name = " ".join((m.group(2) or "").split()) or None
-            rounds[-1]["matches"].append((int(m.group(1)), court_name, m.group(3), line_no, raw))
+            entry = (int(m.group(1)), court_name, m.group(3), line_no, raw)
+            if section == "runde":
+                rounds[-1]["matches"].append(entry)
+            elif section == "spiele":
+                games.append(entry)
+            else:
+                raise err("'spiel' gehört unter 'spiele:' (Feld-Modus) oder eine 'runde N:'-Zeile")
             continue
         if m := _KEY_RE.fullmatch(line):
             key, value = m.group(1).lower(), m.group(2).strip()
             if key == "turnier":
                 name = value
+                continue
+            if key == "modus":
+                mode = value.lower()
+                if mode not in ("runden", "feld"):
+                    raise err("modus: 'runden' oder 'feld'")
+                continue
+            if key == "schluss":
+                closed = value.lower() in ("ja", "j", "1", "true")
                 continue
             if key == "courts":
                 courts = [c for c in value.split(",") if c.strip()]
@@ -229,10 +262,37 @@ def loads(text: str) -> Tournament:
 
     for r in rounds:
         t.rounds.append(_build_round(r, by_name, t.courts))
+    t.mode, t.closed = mode, closed
+    if games:
+        if mode != "feld":
+            raise TextFormatError(games[0][3], games[0][4], "'spiele:' gibt es nur mit 'modus: feld'")
+        if rounds:
+            raise TextFormatError(games[0][3], games[0][4], "Runden und Feld-Spiele mischen geht nicht")
+        t.games = _build_games(games, by_name, t.courts)
     return t
 
 
-def _build_round(r: dict, by_name: dict[str, str], courts: list[str]) -> Round:
+def _build_games(games: list[tuple], by_name: dict[str, str], courts: list[str]) -> list[Match]:
+    """Feld-Modus: Spiele in Startreihenfolge. Niemand darf in zwei laufenden Spielen stehen."""
+    rnd = _build_round({"number": 0, "matches": games, "bye": None, "resting": None, "manual": False,
+                        "line_no": games[0][3], "raw": games[0][4]}, by_name, courts, unique_players=False)
+    by_number = {m.court: m for m in rnd.matches}
+    out = []
+    busy: dict[str, int] = {}
+    for number, _court, _body, line_no, raw in games:
+        m = by_number[number]
+        m.id = f"S{number}"
+        for pid in m.team_a + m.team_b:
+            if not m.finished and pid in busy:
+                name = next(n for n, i in by_name.items() if i == pid)
+                raise TextFormatError(line_no, raw, f"'{name}' spielt schon in Spiel {busy[pid]} (noch ohne Resultat)")
+        if not m.finished:
+            busy.update({pid: number for pid in m.team_a + m.team_b})
+        out.append(m)
+    return out
+
+
+def _build_round(r: dict, by_name: dict[str, str], courts: list[str], unique_players: bool = True) -> Round:
     known_courts = {c.lower(): c for c in courts}
     used: set[str] = set()
 
@@ -244,7 +304,8 @@ def _build_round(r: dict, by_name: dict[str, str], courts: list[str]) -> Round:
             )
         pid = by_name[key]
         if pid in used:
-            raise TextFormatError(line_no, raw, f"'{text.strip()}' kommt in Runde {r['number']} mehrfach vor")
+            where = f"Runde {r['number']}" if unique_players else "diesem Spiel"
+            raise TextFormatError(line_no, raw, f"'{text.strip()}' kommt in {where} mehrfach vor")
         used.add(pid)
         return pid
 
@@ -256,6 +317,8 @@ def _build_round(r: dict, by_name: dict[str, str], courts: list[str]) -> Round:
 
     matches: list[Match] = []
     for court, court_name, body, line_no, raw in r["matches"]:
+        if not unique_players:  # Feld-Modus: dieselben Spieler in vielen Spielen
+            used.clear()
         sides = re.split(r"\s+vs\.?\s+", body.strip(), flags=re.I)
         if len(sides) != 2:
             raise TextFormatError(line_no, raw, "Erwartet: 'Name / Name  vs  Name / Name  Resultat'")

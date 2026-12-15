@@ -10,6 +10,10 @@ der Wahrheit); das Admin-Tool (`web/admin.*`) lädt diese Logik per Pyodide im B
 speichert die Datei über ein **Speicher-Modul** (`web/storage/local.js` oder `online.js`);
 die Anzeige (`web/index.html`) zeigt den Zustand im Street-Fighter-Look.
 
+Zwei Turniermodi pro Turnier: **Runden** (Schweizer System) und **Feld** (keine Runden, jeder
+freie Court bekommt sofort das nächste Spiel; Auswahl in `beachturnier/feld.py`). Beide teilen
+sich Spieler, Resultate, Ranglisten und Anzeige; UI-Code fragt `S.mode` ab.
+
 ## Regeln
 
 - **Turnierlogik nur in `beachturnier/`.** Keine Regeln (Punkte, Paarung, Validierung) in

@@ -51,11 +51,15 @@ function readState() {
 }
 
 /** Zustand ohne Turnier (z.B. online noch nichts gespeichert). */
-const EMPTY_STATE = { name: "Beach Volley Battle", bye_points: 2, players: [], rounds: [], standings: [], team_standings: [], can_undo: false };
+const EMPTY_STATE = { name: "Beach Volley Battle", mode: "runden", closed: false, bye_points: 2, courts: [], games: [], court_status: [], waiting: [], players: [], rounds: [], standings: [], team_standings: [], can_undo: false };
 
 const currentRound = () => (S && S.rounds.length ? S.rounds[S.rounds.length - 1] : null);
 const runningRound = () => { const r = currentRound(); return r && !r.finished ? r : null; };
 const doneCount = (r) => r.matches.filter((m) => m.result).length;
+// Feld-Modus: keine Runden, die laufenden Spiele bilden eine "Runde" ohne Nummer (feld: true)
+const isFeld = () => Boolean(S && S.mode === "feld");
+const runningGames = () => (S.games || []).filter((g) => g.running);
+const feldRound = (games) => ({ number: null, feld: true, finished: false, matches: games, bye_team: null, resting: [] });
 const pname = (id) => (S.players.find((p) => p.id === id) || { name: "?" }).name;
 const teamName = (team) => team.map(pname).join(" / ");
 const activePlayers = () => S.players.filter((p) => p.active);

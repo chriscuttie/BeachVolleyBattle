@@ -48,6 +48,30 @@ Pause:    Hugo  (+2 Punkte)
 - `undo` funktioniert nur, solange die Datei seither nicht von Hand geändert wurde.
 - Vor dem Überschreiben von Resultaten (`tausch`, `verwerfen`) fragt das Programm nach.
 
+## Zwei Turniermodi: Runden oder Feld
+
+Pro Turnier wählbar (Admin-Tool › Spieler › Turniermodus, Text-UI `modus feld`), solange noch
+nichts gespielt wurde:
+
+- **Runden** – klassisches Schweizer System: Teams für eine Runde einteilen, alle Partien
+  spielen, dann die nächste Runde. Freilos/Pause bekommen Ausgleichspunkte.
+- **Feld** – keine Runden, **kein Leerlauf**: Sobald auf einem Court ein Endresultat
+  eingetragen ist, wird für diesen Court sofort das nächste Spiel berechnet:
+  - **Fairness zuerst**: Wer am wenigsten gespielt hat (bei Gleichstand: wer am längsten
+    wartet), kommt dran. Die Spielzahlen liegen nie mehr als **1 Spiel** auseinander
+    (`spiel-toleranz: 1` in der Datei).
+  - Dann **möglichst Mixed-Teams**, dann **Schweizer Idee**: die vier sollen ähnlich stark sein
+    (Punkte pro Spiel), Teams ausgeglichen, möglichst keine wiederholten Partner/Gegner.
+  - **Rangliste nach Punkten pro Spiel** (dann Buchholz pro Spiel, Satz-, Balldifferenz) –
+    nicht alle haben gleich viele Spiele. Keine Freilos-Punkte.
+  - Wer geht: auf „abwesend“ setzen (wird nicht mehr eingeteilt, Rang bleibt). Wer später
+    kommt, bekommt Vorrang, muss aber nicht pausenlos durchspielen.
+  - Fehlt jemand beim Aufruf: abwesend setzen, Spiel streichen, „Nächstes Spiel ansetzen“.
+  - Turnierende: **Schluss** – laufende Spiele werden fertig gespielt, es kommen keine neuen.
+  - Die Anzeige kündigt jedes neue Spiel in der Ansicht AKTUELLE RUNDE automatisch mit den
+    Fighter-Intros an.
+  - Ideal: mindestens 4 × Courts + 2 Spieler (z.B. 10+ auf 2 Courts), sonst wechseln die Teams kaum.
+
 ## Anzeige im Browser (GitHub Pages)
 
 `web/` enthält eine Webseite im Look eines 16-Bit-Prügelspiels (dunkel, Gold, Feuer, Blitz).

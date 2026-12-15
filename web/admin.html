@@ -72,6 +72,17 @@
         </div>
         <div class="card">
           <div class="card-head">
+            <h2>Turniermodus</h2>
+            <span id="tmode-state" class="muted"></span>
+          </div>
+          <div class="segmented" id="tmode-switch">
+            <button data-tmode="runden">Runden</button>
+            <button data-tmode="feld">Feld</button>
+          </div>
+          <p id="tmode-info" class="muted small"></p>
+        </div>
+        <div class="card">
+          <div class="card-head">
             <h2>Courts</h2>
             <span id="court-count" class="muted"></span>
           </div>
@@ -80,7 +91,7 @@
             <input id="court-name" type="text" placeholder="Court – mehrere mit Komma, z.B. Court 1, Court 2" enterkeyhint="done">
             <button class="btn" type="submit">Hinzufügen</button>
           </form>
-          <p class="muted small">Weniger Courts als Partien: Die Partien werden zufällig verteilt, mehrere spielen nacheinander auf demselben Court. Ohne Liste bekommt jede Partie ihren eigenen Court.</p>
+          <p id="court-hint" class="muted small"></p>
         </div>
         <div class="card">
           <h2>Turniername</h2>
