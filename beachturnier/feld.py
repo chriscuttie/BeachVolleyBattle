@@ -73,10 +73,30 @@ def pick_game(
     least: Optional[int] = None,
     finale: bool = False,
 ) -> tuple[tuple[str, str], tuple[str, str]]:
-    """Zwei Teams aus den wartenden Spielern. partners/opponents: frozenset({p, q}) -> Anzahl,
-    played: schon gespielte Partien (matchup_key). least: wenigste Spiele aller anwesenden
-    Spieler (auch der gerade spielenden) – Bezug für die Fairness-Grenze. finale: Endphase,
-    nur noch Ausgleich (Toleranz 1, Ausgleich vor allen anderen Zielen).
+    """Ein Spiel (zwei Teams) aus den wartenden Spielern, siehe pick_games."""
+    return pick_games(candidates, 1, tolerance, partners, opponents, rng, mode, played, least, finale)[0]
+
+
+def pick_games(
+    candidates: Sequence[Candidate],
+    count: int,
+    tolerance: int,
+    partners: dict,
+    opponents: dict,
+    rng: random.Random,
+    mode: str = "similar",
+    played: Collection[frozenset] = (),
+    least: Optional[int] = None,
+    finale: bool = False,
+) -> list[tuple[tuple[str, str], tuple[str, str]]]:
+    """`count` Spiele für gleichzeitig freie Courts, gemeinsam gewählt (die beste Kombination,
+    nicht Court für Court). candidates: Wartende; partners/opponents: frozenset({p, q}) ->
+    Anzahl; played: schon gespielte Partien (matchup_key). least: wenigste Spiele aller
+    anwesenden Spieler (auch der gerade spielenden) – Bezug für die Fairness-Grenze.
+    finale: Endphase, nur noch Ausgleich (Toleranz 1, Ausgleich vor allen anderen Zielen).
+
+    (Eine Vorausschau aufs übernächste Spiel wurde per Simulation geprüft und brachte keine
+    messbare Verbesserung – darum gibt es sie nicht.)
 
     mode="similar": wie oben beschrieben (ähnlich starke Spieler, ausgeglichene Teams).
     mode="random":  Spielstärke egal – Zufall innerhalb der Fairness-Regeln; keine
@@ -84,7 +104,8 @@ def pick_game(
     """
     if mode not in ("similar", "random"):
         raise ValueError("mode muss 'similar' oder 'random' sein")
-    if len(candidates) < 4:
+    count = min(count, len(candidates) // 4)
+    if count < 1:
         raise ValueError("Mindestens 4 wartende Spieler nötig")
     w_spread, w_balance, noise = (W_SPREAD, W_BALANCE, 1e-6) if mode == "similar" else (0.0, 0.0, W_RANDOM)
     lowest = min(c.games for c in candidates)
@@ -93,54 +114,85 @@ def pick_game(
         tolerance = 1
     # Fairness-Reihenfolge: wenigste Spiele, dann am längsten nicht gespielt, dann Zufall
     tie = {c.player_id: rng.random() for c in candidates}
-    order = sorted(candidates, key=lambda c: (c.games, c.last_game, tie[c.player_id]))
-    # Nach diesem Spiel hat niemand mehr als `tolerance` Spiele mehr als der mit den wenigsten
-    fixed, optional = _pool(order, least + max(tolerance, 1) - 1)
-    weights = (w_spread, w_balance, noise, lowest, W_EXTRA_GAME_FINALE if finale else W_EXTRA_GAME)
-    return _best(fixed, optional, partners, opponents, played, rng, weights)
+    key = lambda c: (c.games, c.last_game, tie[c.player_id])  # noqa: E731
+    order = sorted(candidates, key=key)
+    # Nach dem Start hat niemand mehr als `tolerance` Spiele mehr als der mit den wenigsten
+    fixed, optional = _pool(order, least + max(tolerance, 1) - 1, 4 * count)
+    w_extra = W_EXTRA_GAME_FINALE if finale else W_EXTRA_GAME
+    ctx = (partners, opponents, played, rng, w_spread, w_balance, noise, lowest, w_extra)
+
+    pool = [*fixed, *optional]
+    bit = {c.player_id: 1 << i for i, c in enumerate(pool)}
+    now = sorted((_group(g, ctx) + (sum(bit[c.player_id] for c in g),)
+                  for g in itertools.combinations(pool, 4)), key=lambda x: x[0])
+    need = sum(bit[c.player_id] for c in fixed)
+
+    best: list = [float("inf"), None]
+    min_now = now[0][0]
+
+    def search(start: int, mask: int, chosen: list, total: float) -> None:
+        if len(chosen) == count:
+            if need & ~mask:
+                return  # wer fest dabei sein muss, fehlt
+            if total < best[0]:
+                best[:] = [total, list(chosen)]
+            return
+        for i in range(start, len(now)):
+            cost, group, teams, gmask = now[i]
+            if total + cost + (count - len(chosen) - 1) * min_now >= best[0]:
+                break  # sortiert: es wird nur noch teurer
+            if gmask & mask:
+                continue
+            chosen.append((cost, group, teams))
+            search(i + 1, mask | gmask, chosen, total + cost)
+            chosen.pop()
+
+    search(0, 0, [], 0.0)
+    if best[1] is None:  # Feste lassen sich nicht unterbringen (sollte nicht vorkommen): ohne Pflicht
+        need = 0
+        search(0, 0, [], 0.0)
+    return [tuple(tuple(c.player_id for c in team) for team in teams) for _, _, teams in best[1]]
 
 
-def _pool(order: Sequence[Candidate], limit: int) -> tuple[list[Candidate], list[Candidate]]:
-    """(fest dabei, Auswahl) für eine Fairness-Grenze. Gibt es zu wenige Spieler bis zur
-    Grenze, wird die nächste Stufe dazugenommen: wer darunter liegt, ist fest dabei, der
-    Rest wird aus der neuen Stufe gewählt."""
+def _pool(order: Sequence[Candidate], limit: int, need: int = 4) -> tuple[list[Candidate], list[Candidate]]:
+    """(fest dabei, Auswahl) für eine Fairness-Grenze und `need` Plätze. Gibt es zu wenige
+    Spieler bis zur Grenze, wird die nächste Stufe dazugenommen: wer darunter liegt, ist
+    fest dabei, der Rest wird aus der neuen Stufe gewählt."""
+    need = min(need, len(order))
     fixed: list[Candidate] = []
-    if sum(c.games <= limit for c in order) < 4:
-        while sum(c.games <= limit for c in order) < 4:
+    if sum(c.games <= limit for c in order) < need:
+        while sum(c.games <= limit for c in order) < need:
             limit += 1
         fixed = [c for c in order if c.games < limit]
     optional = [c for c in order if c.games <= limit and c not in fixed]
-    return fixed, optional[:max(MAX_CANDIDATES - len(fixed), 4 - len(fixed))]
+    return fixed, optional[:max(MAX_CANDIDATES - len(fixed), need - len(fixed))]
 
 
-def _best(fixed, optional, partners, opponents, played, rng, weights):
-    """Günstigste Vierergruppe samt Aufteilung in zwei Teams."""
-    w_spread, w_balance, noise, lowest, w_extra = weights
+def _group(group: Sequence[Candidate], ctx) -> tuple[float, tuple, tuple]:
+    """(Kosten, Gruppe, beste Aufteilung in zwei Teams) für vier Spieler."""
+    partners, opponents, played, rng, w_spread, w_balance, noise, lowest, w_extra = ctx
+    strengths = [c.strength for c in group]
+    base = (w_extra * sum(max(0, c.games - lowest) for c in group)
+            + w_spread * (max(strengths) - min(strengths)) ** 2)
     best: Optional[tuple[float, tuple, tuple]] = None
-    for rest in itertools.combinations(optional, 4 - len(fixed)):
-        group = (*fixed, *rest)
-        strengths = [c.strength for c in group]
-        base = (w_extra * sum(c.games - lowest for c in group)
-                + w_spread * (max(strengths) - min(strengths)) ** 2)
-        first = group[0]
-        for mate in group[1:]:
-            team_a = (first, mate)
-            team_b = tuple(c for c in group if c is not first and c is not mate)
-            same = [x.gender if x.gender and x.gender == y.gender else None for x, y in (team_a, team_b)]
-            gender_cost = W_SAME_GENDER * sum(g is not None for g in same)
-            if same[0] and same[1] and same[0] != same[1]:
-                gender_cost += W_MEN_VS_WOMEN
-            balance = (sum(c.strength for c in team_a) - sum(c.strength for c in team_b)) ** 2
-            repeats = (partners.get(frozenset((team_a[0].player_id, team_a[1].player_id)), 0)
-                       + partners.get(frozenset((team_b[0].player_id, team_b[1].player_id)), 0))
-            same_match = matchup_key([c.player_id for c in team_a], [c.player_id for c in team_b]) in played
-            met = sum(opponents.get(frozenset((x.player_id, y.player_id)), 0) for x in team_a for y in team_b)
-            cost = (base + gender_cost + w_balance * balance + W_PARTNER * repeats
-                    + W_SAME_MATCH * same_match + W_OPPONENT * met + rng.random() * noise)
-            if best is None or cost < best[0]:
-                best = (cost, team_a, team_b)
-    _, team_a, team_b = best
-    return ((team_a[0].player_id, team_a[1].player_id), (team_b[0].player_id, team_b[1].player_id))
+    first = group[0]
+    for mate in group[1:]:
+        team_a = (first, mate)
+        team_b = tuple(c for c in group if c is not first and c is not mate)
+        same = [x.gender if x.gender and x.gender == y.gender else None for x, y in (team_a, team_b)]
+        gender_cost = W_SAME_GENDER * sum(g is not None for g in same)
+        if same[0] and same[1] and same[0] != same[1]:
+            gender_cost += W_MEN_VS_WOMEN
+        balance = (sum(c.strength for c in team_a) - sum(c.strength for c in team_b)) ** 2
+        repeats = (partners.get(frozenset((team_a[0].player_id, team_a[1].player_id)), 0)
+                   + partners.get(frozenset((team_b[0].player_id, team_b[1].player_id)), 0))
+        same_match = matchup_key([c.player_id for c in team_a], [c.player_id for c in team_b]) in played
+        met = sum(opponents.get(frozenset((x.player_id, y.player_id)), 0) for x in team_a for y in team_b)
+        cost = (base + gender_cost + w_balance * balance + W_PARTNER * repeats
+                + W_SAME_MATCH * same_match + W_OPPONENT * met + rng.random() * noise)
+        if best is None or cost < best[0]:
+            best = (cost, tuple(group), (team_a, team_b))
+    return best
 
 
 def matchup_key(team_a: Sequence[str], team_b: Sequence[str]) -> frozenset:

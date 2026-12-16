@@ -287,6 +287,17 @@ def suggest_game(mode="similar", exclude=()):
     return {"ok": True, "teams": [list(team_a), list(team_b)]}
 
 
+def suggest_games(mode="similar", count=1, exclude=()):
+    """Feld-Modus: Vorschläge für `count` freie Courts, gemeinsam berechnet (ändert nichts),
+    Rückgabe {ok, games: [[[a, b], [c, d]], ...]} – evtl. weniger als count."""
+    try:
+        t = loads(read_file())
+        games = t.suggest_games(count, mode, exclude)
+    except TournamentError as e:
+        return {"ok": False, "error": str(e)}
+    return {"ok": True, "games": [[list(a), list(b)] for a, b in games]}
+
+
 def check_game(team_a, team_b):
     """Feld-Modus: Hinweise zu einem Vorschlag (ändert nichts), Rückgabe {ok, same_match,
     warnings: [Text, ...]} – same_match: Nummer des Spiels mit genau diesen Teams oder None."""
@@ -373,7 +384,7 @@ def undo():
 
 _API = {f.__name__: f for f in (
     add_players, set_active, set_gender, rename_player, remove_player, set_name, set_courts,
-    set_match_court, suggest, set_mode, start_games, next_game, suggest_game, check_game, check_teams, start_game, cancel_game, set_finale,
+    set_match_court, suggest, set_mode, start_games, next_game, suggest_game, suggest_games, check_game, check_teams, start_game, cancel_game, set_finale,
     set_closed,
     start_round, record_result, clear_result, swap_teams, cancel_round, undo,
 )}

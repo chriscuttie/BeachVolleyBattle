@@ -341,48 +341,64 @@ function renderRound() {
 // Nur im Browser gehalten; ins Turnier kommt ein Spiel erst mit "Spiel starten".
 let proposals = {};       // Court -> {mode, teams: [[id|null, id|null], [..]], forced, error}
 let fpick = null;         // ausgewählt: {court, t, k} (Platz im Vorschlag) oder {waiting: id}
-let feldMode = "similar"; // zuletzt gewählte Art: "similar" | "random" | "manual"
-let lastAuto = "similar"; // zuletzt gewählte automatische Art (Ausgangspunkt für "Selbst")
+let lastAuto = "similar"; // zuletzt gewählte automatische Art: "similar" | "random"
 const FELD_MODES = [["similar", "Spielstärke"], ["random", "Zufall"], ["manual", "Selbst"]];
 
 const proposalIds = (p) => p.teams.flat().filter(Boolean);
 const proposalFull = (p) => p.teams.flat().every(Boolean);
-/** Spieler in Vorschlägen anderer Courts */
-const usedElsewhere = (court) => Object.entries(proposals).filter(([c]) => c !== court).flatMap(([, p]) => proposalIds(p));
+const freeCourts = () => S.court_status.filter((c) => !c.game).map((c) => c.name);
 
-/** Vorschlag (neu) berechnen – vom Backend, wie im Runden-Modus. */
-/** "Selbst" = derselbe Vorschlag wie bei Spielstärke/Zufall, aber er bleibt, wie man ihn ändert
- *  (wird nicht neu berechnet). Steht schon ein Vorschlag da, wird er übernommen. */
-function makeProposal(court, mode, forced = false, retry = false) {
-  if (!retry) { feldMode = mode; fpick = null; if (mode !== "manual") lastAuto = mode; }
-  const old = proposals[court];
-  if (mode === "manual" && old && proposalIds(old).length) {
-    proposals[court] = { ...old, mode, error: null };
-    return;
-  }
-  const auto = mode === "manual" ? lastAuto : mode;
-  const res = JSON.parse(bridge.api("suggest_game", JSON.stringify({ mode: auto, exclude: usedElsewhere(court) })));
-  proposals[court] = res.ok ? { mode, teams: res.teams, forced } : { mode, teams: [[null, null], [null, null]], forced, error: res.error };
+/** Automatische Vorschläge (Spielstärke/Zufall) für diese Courts gemeinsam berechnen – die
+ *  beste Kombination aller Spiele, nicht Court für Court (Backend: suggest_games). */
+function computeAuto(courts, mode) {
+  if (!courts.length) return;
+  const exclude = Object.entries(proposals).filter(([c]) => !courts.includes(c)).flatMap(([, p]) => proposalIds(p));
+  const res = JSON.parse(bridge.api("suggest_games", JSON.stringify({ mode, count: courts.length, exclude })));
+  const games = res.ok ? res.games : [];
+  courts.forEach((court, i) => {
+    const forced = Boolean(proposals[court] && proposals[court].forced);
+    proposals[court] = games[i] ? { mode, teams: games[i], forced }
+      : { mode, teams: [[null, null], [null, null]], forced, error: res.ok ? "Zu wenige wartende Spieler" : res.error };
+  });
 }
 
-/** Vorschläge an den aktuellen Stand anpassen: freie Courts bekommen einen, ungültige werden ersetzt. */
+/** Spielstärke/Zufall/„Neu vorschlagen“: alle freien Courts neu berechnen (auch „Selbst“).
+ *  Selbst: dieser Vorschlag bleibt stehen und lässt sich einzeln ändern. */
+function chooseMode(court, mode) {
+  fpick = null;
+  if (mode === "manual") {
+    const p = proposals[court];
+    if (!p || !proposalIds(p).length) computeAuto([court], lastAuto);
+    proposals[court].mode = "manual";
+    proposals[court].error = null;
+    return;
+  }
+  lastAuto = mode;
+  computeAuto(freeCourts().filter((c) => proposals[c] || !S.no_new_games), mode);
+}
+
+/** Vorschläge an den aktuellen Stand anpassen. Automatische Vorschläge werden gemeinsam neu
+ *  berechnet, sobald ein Court frei wird oder jemand darin nicht mehr wartet; „Selbst“ bleibt
+ *  (nur wer nicht mehr wartet, verschwindet daraus). */
 function syncProposals() {
-  const free = S.court_status.filter((c) => !c.game).map((c) => c.name);
+  const free = freeCourts();
   for (const court of Object.keys(proposals)) {
     if (!free.includes(court) || (S.no_new_games && !proposals[court].forced)) delete proposals[court];
   }
   const waiting = new Set(S.waiting);
-  for (const court of free) {
-    const p = proposals[court];
-    if (!p) { if (!S.no_new_games) makeProposal(court, feldMode); continue; }
-    // z.B. Endphase: wer noch ein Spiel braucht, spielte gerade – jetzt nochmals versuchen
-    if (p.error && p.mode !== "manual") { makeProposal(court, p.mode, p.forced, true); continue; }
-    const others = new Set(usedElsewhere(court));
-    const stale = proposalIds(p).some((id) => !waiting.has(id) || others.has(id));
-    if (!stale) continue;
-    if (p.mode === "manual") p.teams = p.teams.map((team) => team.map((id) => (id && waiting.has(id) && !others.has(id) ? id : null)));
-    else makeProposal(court, p.mode, p.forced);
+  const manualIds = new Set();
+  for (const p of Object.values(proposals)) {
+    if (p.mode !== "manual") continue;
+    p.teams = p.teams.map((team) => team.map((id) => (id && waiting.has(id) && !manualIds.has(id) ? id : null)));
+    proposalIds(p).forEach((id) => manualIds.add(id));
   }
+  const auto = free.filter((c) => (proposals[c] ? proposals[c].mode !== "manual" : !S.no_new_games));
+  const outdated = auto.some((c) => {
+    const p = proposals[c];
+    // fehlt, Fehler (z.B. Endphase: wer ein Spiel braucht, spielte gerade) oder Spieler weg
+    return !p || p.error || proposalIds(p).some((id) => !waiting.has(id) || manualIds.has(id));
+  });
+  if (outdated) computeAuto(auto, lastAuto);
 }
 
 function feldView() {
@@ -440,7 +456,7 @@ function feldView() {
         el("div", { class: "actions" }, el("button", {
           class: "btn",
           disabled: S.waiting.length < 4,
-          onclick: () => { makeProposal(c.name, feldMode, true); renderRound(); },
+          onclick: () => { proposals[c.name] = { mode: lastAuto, teams: [], forced: true }; computeAuto([c.name], lastAuto); renderRound(); },
         }, S.waiting.length < 4 ? "Zu wenige wartende Spieler" : "Doch ein Spiel ansetzen"))));
     }
   }
@@ -496,10 +512,10 @@ function proposalCard(court) {
   return el("div", { class: "match proposal" },
     el("div", { class: "match-head" },
       el("span", { class: "court" }, `${court} – nächstes Spiel`),
-      el("span", { class: "points" }, p.edited ? "Vorschlag angepasst" : "Vorschlag – noch nicht gestartet")),
+      el("span", { class: "points" }, manual ? "Selbst – bleibt, wie du ihn änderst" : "Vorschlag – noch nicht gestartet")),
     el("div", { class: "segmented" }, FELD_MODES.map(([mode, label]) => el("button", {
       class: p.mode === mode ? "on" : "",
-      onclick: () => { makeProposal(court, mode, p.forced); renderRound(); },
+      onclick: () => { chooseMode(court, mode); renderRound(); },
     }, label))),
     p.error ? el("p", { class: "score-error" }, p.error) : null,
     proposalFull(p) ? proposalWarnings(p) : null,
@@ -525,9 +541,9 @@ function proposalCard(court) {
         ? el("button", {
           class: "btn",
           disabled: !proposalIds(p).length,
-          onclick: () => { p.teams = [[null, null], [null, null]]; p.edited = true; fpick = null; renderRound(); },
+          onclick: () => { p.teams = [[null, null], [null, null]]; fpick = null; renderRound(); },
         }, "Alle Plätze leeren")
-        : el("button", { class: "btn", onclick: () => { makeProposal(court, p.mode, p.forced); renderRound(); } }, "Neu vorschlagen")));
+        : el("button", { class: "btn", onclick: () => { chooseMode(court, p.mode); renderRound(); } }, "Neu vorschlagen")));
 }
 
 /** Hinweise aus Python (gleiche Partie, Team schon zusammen, nicht mixed) – v.a. nach Tauschen. */
@@ -552,7 +568,8 @@ function feldChip(id, ref, games) {
 /** Antippen im Vorschlag: erst auswählen, dann tauschen bzw. einsetzen. */
 function clickFeld(ref) {
   const get = (r) => (r.waiting ? r.waiting : proposals[r.court].teams[r.t][r.k]);
-  const set = (r, v) => { if (!r.waiting) { proposals[r.court].teams[r.t][r.k] = v; proposals[r.court].edited = true; } };
+  // Von Hand geändert = „Selbst“: bleibt, bis Spielstärke/Zufall gedrückt wird
+  const set = (r, v) => { if (!r.waiting) { proposals[r.court].teams[r.t][r.k] = v; proposals[r.court].mode = "manual"; } };
   const sameRef = (a, b) => (a.waiting ? a.waiting === b.waiting : a.court === b.court && a.t === b.t && a.k === b.k);
   if (!fpick) {
     // Wartenden antippen, während ein Vorschlag leere Plätze hat -> direkt einsetzen

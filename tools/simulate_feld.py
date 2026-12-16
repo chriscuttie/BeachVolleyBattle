@@ -54,18 +54,22 @@ def run(N=16, F=2, seed=0, minutes=180, leave=(2, 90), mode="similar", finale_be
             for i in range(leave[0]): t.players[f"p{i+1}"].active = False
         st = {s.player_id: s for s in t.standings()}
         t.record_result(m.id, res)
-        for free in t.free_courts():
-            if t.no_new_games or len(t.waiting_players()) < 4:
-                break
+        free = t.free_courts()
+        started = []
+        if free and not t.no_new_games and len(t.waiting_players()) >= 4:
             try:
-                t.next_game(free, mode)
+                started = t.start_games(mode)  # alle freien Courts gemeinsam
             except TournamentError:
-                idle_since.setdefault(free, now)
-                continue
-            idle += now - idle_since.pop(free, now)
-            g = t.games[-1]; ends[free] = now + rng.uniform(12, 22)
+                pass
+        for court in free:
+            if court not in [g.court_name for g in started]:
+                idle_since.setdefault(court, now)
+        for g in started:
+            idle += now - idle_since.pop(g.court_name, now)
+            ends[g.court_name] = now + rng.uniform(12, 22)
             v = [(st[x].points + 1.5) / (st[x].matches + 1) for x in g.team_a + g.team_b]
             spreads.append(max(v) - min(v))
+        if started:
             counts = t.effective_games().values()
             maxsp = max(maxsp, max(counts) - min(counts))
     # Wiederholungen

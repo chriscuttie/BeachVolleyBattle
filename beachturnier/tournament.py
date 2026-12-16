@@ -502,15 +502,23 @@ class Tournament:
     def suggest_game(self, mode: str = "similar", exclude: Sequence[str] = ()) -> tuple[TeamIds, TeamIds]:
         """Feld-Modus: Vorschlag für das nächste Spiel (wird noch nicht angesetzt).
 
-        mode="similar": ähnlich starke Spieler (Schweizer Idee), "random": Zufall – beides
+        mode="similar": ähnlich starke Spieler (Schweizer System), "random": Zufall – beides
         innerhalb der Fairness-Regeln (siehe feld.py). exclude: Spieler, die schon in einem
-        anderen Vorschlag stehen (z.B. für einen zweiten freien Court).
+        anderen Vorschlag stehen (z.B. von Hand für einen zweiten freien Court).
         """
+        return self.suggest_games(1, mode, exclude)[0]
+
+    def suggest_games(self, count: int, mode: str = "similar",
+                      exclude: Sequence[str] = ()) -> list[tuple[TeamIds, TeamIds]]:
+        """Feld-Modus: Vorschläge für `count` gleichzeitig freie Courts, gemeinsam berechnet
+        (die beste Kombination statt Court für Court). Ändert nichts. Bei zu
+        wenigen Wartenden bzw. in der Endphase kann es weniger Vorschläge geben."""
         if self.mode != "feld":
             raise TournamentError("Nur im Feld-Modus")
         if mode not in ("similar", "random"):
             raise TournamentError("mode muss 'similar' oder 'random' sein")
-        waiting = [p for p in self.waiting_players() if p.id not in set(exclude)]
+        exclude = set(exclude)
+        waiting = [p for p in self.waiting_players() if p.id not in exclude]
         if len(waiting) < 4:
             raise TournamentError(f"Zu wenige wartende Spieler ({len(waiting)} von 4)")
         counts, last = self.effective_games(), self._last_game()
@@ -521,28 +529,31 @@ class Tournament:
             if not any(counts[p.id] <= status["max"] - 2 for p in waiting):
                 raise TournamentError("Ausgleich: Wer noch ein Spiel braucht, spielt gerade – "
                                       "warten, bis ein Court frei wird")
+            count = min(count, max(1, status["games"]))
         standings = {s.player_id: s for s in self.standings()}
-        candidates = [
-            feld.Candidate(p.id, counts[p.id], standings[p.id].points, standings[p.id].matches,
-                           last.get(p.id, 0), p.gender)
-            for p in waiting
-        ]
+
+        def candidate(p: Player) -> feld.Candidate:
+            return feld.Candidate(p.id, counts[p.id], standings[p.id].points, standings[p.id].matches,
+                                  last.get(p.id, 0), p.gender)
+
         history = self._history(include_open=True)
-        return feld.pick_game(candidates, self.game_tolerance, history.partners, history.opponents,
-                              self.rng, mode=mode, played=history.matchups,
-                              least=min(counts.values()), finale=self.finale)
+        return feld.pick_games([candidate(p) for p in waiting], count, self.game_tolerance,
+                               history.partners, history.opponents, self.rng, mode=mode,
+                               played=history.matchups, least=min(counts.values()),
+                               finale=self.finale)
 
     def effective_games(self) -> dict[str, int]:
         """Feld-Modus: Spielzahl (fertige + laufende) der anwesenden Spieler, wie sie für die
         Fairness zählt. Wer später kommt (oder lange abwesend war), zählt mit mindestens
-        Median - 1: Er bekommt Vorrang, aber keine Spiele "nachgeliefert" – sonst müsste er
-        pausenlos durchspielen."""
+        Median - Spielraum (game_tolerance): Er bekommt Vorrang, aber keine Spiele
+        "nachgeliefert" – sonst müsste er pausenlos durchspielen. Für alle anderen ändert
+        das nichts (sie liegen nie mehr als den Spielraum unter dem Median)."""
         count = self.games_played()
         active = [p.id for p in self.active_players()]
         if not active:
             return {}
         ordered = sorted(count[pid] for pid in active)
-        floor = ordered[len(ordered) // 2] - 1
+        floor = ordered[len(ordered) // 2] - max(self.game_tolerance, 1)
         return {pid: max(count[pid], floor) for pid in active}
 
     def finale_status(self) -> dict:
@@ -625,16 +636,11 @@ class Tournament:
         """Feld-Modus: alle freien Courts belegen (z.B. zu Beginn), ohne Vorschau."""
         if not self.courts:
             raise TournamentError("Bitte zuerst die Courts eintragen")
-        started = []
-        for court in self.free_courts():
-            if len(self.waiting_players()) < 4:
-                break
-            try:
-                started.append(self.next_game(court, mode))
-            except TournamentError:
-                if not started:
-                    raise
-                break
+        free = self.free_courts()
+        if not free:
+            raise TournamentError("Kein freier Court")
+        games = self.suggest_games(len(free), mode)  # gemeinsam berechnet
+        started = [self.start_game(court, a, b) for court, (a, b) in zip(free, games)]
         if not started:
             raise TournamentError("Kein freier Court oder zu wenige wartende Spieler")
         return started

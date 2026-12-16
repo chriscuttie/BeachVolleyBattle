@@ -1,6 +1,7 @@
 """Feld-Modus: keine Runden; jeder frei gewordene Court bekommt einen Vorschlag fürs nächste Spiel."""
 
 import io
+import itertools
 import json
 import random
 import sys
@@ -50,15 +51,15 @@ def simulate(t, seed=0, minutes=180, skill=None, mode="similar", finale_before=1
         m = next(g for g in t.open_games() if g.court_name == court)
         diff = sum(skill[p] for p in m.team_a) - sum(skill[p] for p in m.team_b) + rng.gauss(0, 1)
         t.record_result(m.id, WIN if diff > 0 else LOSS)
-        for free in t.free_courts():  # auch Courts, die in der Endphase warten mussten
-            if t.no_new_games or len(t.waiting_players()) < 4:
-                break
+        # alle freien Courts gemeinsam (auch solche, die in der Endphase warten mussten)
+        if t.free_courts() and not t.no_new_games and len(t.waiting_players()) >= 4:
             try:
-                t.next_game(free, mode)
+                started = t.start_games(mode)
             except TournamentError:
-                continue
-            ends[free] = now + rng.uniform(12, 22)
-            if spreads is not None:
+                started = []
+            for g in started:
+                ends[g.court_name] = now + rng.uniform(12, 22)
+            if started and spreads is not None:
                 counts = t.effective_games().values()
                 spreads.append(max(counts) - min(counts))
     return t
@@ -205,6 +206,36 @@ class FeldTest(unittest.TestCase):
         cands = [feld.Candidate(f"p{i}", 1 if i < 4 else 2, 0, 0, 0, None) for i in range(5)]
         team_a, team_b = feld.pick_game(cands, 2, partners, {}, random.Random(1), least=0)
         self.assertNotIn("p4", team_a + team_b)
+
+    def test_joint_games_for_free_courts(self):
+        """Zwei freie Courts werden gemeinsam belegt: Court für Court würde zuerst p0–p3
+        nehmen (das billigste Einzelspiel) und p4–p7 übrig lassen, die nur noch Teams
+        bilden können, die es schon gab."""
+        from beachturnier import feld
+        cands = [feld.Candidate(f"p{i}", 0, 0, 0, 0, None) for i in range(8)]
+        rest = ["p4", "p5", "p6", "p7"]
+        partners = {frozenset(pair): 1 for pair in itertools.combinations(rest, 2)}
+        opponents = {frozenset(pair): 1 for pair in itertools.product(["p0", "p1", "p2", "p3"], rest)}
+        greedy_first = feld.pick_game(cands, 2, partners, opponents, random.Random(1))
+        self.assertEqual(set(greedy_first[0] + greedy_first[1]), {"p0", "p1", "p2", "p3"})
+        games = feld.pick_games(cands, 2, 2, partners, opponents, random.Random(1))
+        self.assertEqual(len(games), 2)
+        self.assertEqual(len({p for g in games for team in g for p in team}), 8)
+        for team in (team for g in games for team in g):
+            self.assertNotIn(frozenset(team), partners)
+        # Wer fest dabei sein muss (wenigste Spiele), landet in einem der Spiele
+        cands = [feld.Candidate(f"p{i}", 0 if i < 5 else 1, 0, 0, 0, None) for i in range(12)]
+        games = feld.pick_games(cands, 2, 1, {}, {}, random.Random(3))
+        self.assertTrue({"p0", "p1", "p2", "p3", "p4"} <= {p for g in games for team in g for p in team})
+
+    def test_suggest_games_tournament(self):
+        t = tournament()
+        games = t.suggest_games(2, "random")
+        self.assertEqual(len({p for g in games for team in g for p in team}), 8)
+        self.assertEqual(t.games, [])  # ändert nichts
+        self.assertEqual(len(t.suggest_games(5)), 4)  # 16 Spieler: höchstens 4 Spiele
+        started = t.start_games()
+        self.assertEqual(len(started), 2)
 
     def test_men_vs_women_avoided(self):
         """Männerteam gegen Frauenteam ist teurer als zwei Spiele mit je einem Team ohne Mixed,
@@ -402,6 +433,8 @@ class FeldBridgeTest(unittest.TestCase):
         self.assertTrue(all(g["running"] for g in s["games"]))
         res = self.api("record_result", match_id="S1", result=WIN)
         self.assertIn("A ist frei", res["message"])
+        both = self.api("suggest_games", mode="similar", count=2)
+        self.assertEqual(len(both["games"]), 1)  # nur 6 warten -> ein Spiel
         prop = self.api("suggest_game", mode="random")
         self.assertTrue(prop["ok"])
         self.assertEqual(len(json.loads(bridge.state())["games"]), 2)  # Vorschlag ändert nichts
