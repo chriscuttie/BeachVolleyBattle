@@ -342,6 +342,7 @@ function renderRound() {
 let proposals = {};       // Court -> {mode, teams: [[id|null, id|null], [..]], forced, error}
 let fpick = null;         // ausgewählt: {court, t, k} (Platz im Vorschlag) oder {waiting: id}
 let feldMode = "similar"; // zuletzt gewählte Art: "similar" | "random" | "manual"
+let lastAuto = "similar"; // zuletzt gewählte automatische Art (Ausgangspunkt für "Selbst")
 const FELD_MODES = [["similar", "Spielstärke"], ["random", "Zufall"], ["manual", "Selbst"]];
 
 const proposalIds = (p) => p.teams.flat().filter(Boolean);
@@ -350,13 +351,17 @@ const proposalFull = (p) => p.teams.flat().every(Boolean);
 const usedElsewhere = (court) => Object.entries(proposals).filter(([c]) => c !== court).flatMap(([, p]) => proposalIds(p));
 
 /** Vorschlag (neu) berechnen – vom Backend, wie im Runden-Modus. */
+/** "Selbst" = derselbe Vorschlag wie bei Spielstärke/Zufall, aber er bleibt, wie man ihn ändert
+ *  (wird nicht neu berechnet). Steht schon ein Vorschlag da, wird er übernommen. */
 function makeProposal(court, mode, forced = false, retry = false) {
-  if (!retry) { feldMode = mode; fpick = null; }
-  if (mode === "manual") {
-    proposals[court] = { mode, teams: [[null, null], [null, null]], forced };
+  if (!retry) { feldMode = mode; fpick = null; if (mode !== "manual") lastAuto = mode; }
+  const old = proposals[court];
+  if (mode === "manual" && old && proposalIds(old).length) {
+    proposals[court] = { ...old, mode, error: null };
     return;
   }
-  const res = JSON.parse(bridge.api("suggest_game", JSON.stringify({ mode, exclude: usedElsewhere(court) })));
+  const auto = mode === "manual" ? lastAuto : mode;
+  const res = JSON.parse(bridge.api("suggest_game", JSON.stringify({ mode: auto, exclude: usedElsewhere(court) })));
   proposals[court] = res.ok ? { mode, teams: res.teams, forced } : { mode, teams: [[null, null], [null, null]], forced, error: res.error };
 }
 
@@ -507,7 +512,8 @@ function proposalCard(court) {
         }, "＋ Spieler")))),
       team.every(Boolean) && isMixed(team) ? el("span", { class: "mix-badge", title: "Mixed-Team" }, "mixed") : null))),
     el("p", { class: "muted small" }, manual
-      ? "Wartende unten antippen, um die Plätze zu füllen. Spieler im Spiel antippen, dann einen anderen = tauschen; zweimal = entfernen."
+      ? "Selbst: Der Vorschlag bleibt, wie du ihn änderst. Spieler antippen, dann einen anderen (im Spiel oder unten bei den "
+        + "Wartenden) = tauschen; zweimal = Platz leeren; leere Plätze mit Wartenden füllen."
       : "Spieler antippen, dann einen anderen (im Spiel oder unten bei den Wartenden) = tauschen; zweimal = entfernen."),
     el("div", { class: "actions" },
       el("button", {
@@ -515,7 +521,13 @@ function proposalCard(court) {
         disabled: !proposalFull(p),
         onclick: () => startProposals([court]),
       }, proposalFull(p) ? "▶ Spiel starten" : "Noch nicht vier Spieler"),
-      manual ? null : el("button", { class: "btn", onclick: () => { makeProposal(court, p.mode, p.forced); renderRound(); } }, "Neu vorschlagen")));
+      manual
+        ? el("button", {
+          class: "btn",
+          disabled: !proposalIds(p).length,
+          onclick: () => { p.teams = [[null, null], [null, null]]; p.edited = true; fpick = null; renderRound(); },
+        }, "Alle Plätze leeren")
+        : el("button", { class: "btn", onclick: () => { makeProposal(court, p.mode, p.forced); renderRound(); } }, "Neu vorschlagen")));
 }
 
 /** Hinweise aus Python (gleiche Partie, Team schon zusammen, nicht mixed) – v.a. nach Tauschen. */

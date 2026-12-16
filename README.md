@@ -57,8 +57,8 @@ nichts gespielt wurde:
   spielen, dann die nächste Runde. Freilos/Pause bekommen Ausgleichspunkte.
 - **Feld** – keine Runden, **kein Leerlauf**: Sobald auf einem Court ein Endresultat
   eingetragen ist, zeigt das Admin-Tool für diesen Court den Vorschlag fürs nächste Spiel –
-  wie im Runden-Modus wählbar nach **Spielstärke**, **Zufall** oder **Selbst** (Plätze von Hand
-  füllen). Spieler antippen und einen anderen (im Vorschlag oder bei den Wartenden) = tauschen;
+  wählbar nach **Spielstärke** oder **Zufall**; **Selbst** behält den angezeigten Vorschlag und
+  lässt ihn einzeln ändern, ohne ihn neu zu berechnen („Alle Plätze leeren“ = ganz von Hand). Spieler antippen und einen anderen (im Vorschlag oder bei den Wartenden) = tauschen;
   dann **▶ Spiel starten** (zu Beginn: „Alle N Spiele starten“). Im Text-UI wird das nächste
   Spiel direkt angesetzt (`weiter A zufall`, oder eigene Teams mit `spiel A Anna+Ben Cleo+Dan`).
   Der Vorschlag folgt diesen Regeln, in dieser Reihenfolge (gilt für Spielstärke und Zufall):
