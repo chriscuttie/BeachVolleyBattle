@@ -120,7 +120,7 @@ function feldTournament() {
     el("div", { class: "t-head" }, el("h3", {}, title), el("span", { class: `t-status ${cls}` }, status)),
     el("div", { class: "t-grid" }, games.map((m) => tournamentMatch(m, m.court))));
   return [
-    running.length ? section("NOW PLAYING", S.closed ? "LETZTE SPIELE" : `${running.length} COURTS`, "st-live", running) : null,
+    running.length ? section("NOW PLAYING", S.no_new_games ? "LETZTE SPIELE" : S.finale && S.finale.active ? "FINAL PHASE" : `${running.length} COURTS`, "st-live", running) : null,
     done.length ? section("RESULTS", `${done.length} SPIELE`, "st-done", done) : null,
   ].filter(Boolean);
 }

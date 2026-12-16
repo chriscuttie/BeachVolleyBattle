@@ -89,6 +89,8 @@ def dumps(t: Tournament) -> str:
     if t.mode != "runden":
         out.append(f"modus: {t.mode}")
         out.append(f"spiel-toleranz: {t.game_tolerance}")
+        if t.finale:
+            out.append("endphase: ja")
         if t.closed:
             out.append("schluss: ja")
     if t.courts:
@@ -151,7 +153,7 @@ def loads(text: str) -> Tournament:
     settings: dict = {}
     courts: list[str] = []
     courts_line: Optional[tuple[int, str]] = None
-    mode, closed = "runden", False
+    mode, closed, finale = "runden", False, False
     games: list[tuple] = []  # Feld-Modus: (nummer, court, text, zeile, rohtext)
     players: list[tuple[str, bool, Optional[str], int, str]] = []  # (name, aktiv, m/w, zeile, rohtext)
     rounds: list[dict] = []
@@ -206,6 +208,9 @@ def loads(text: str) -> Tournament:
                 continue
             if key == "schluss":
                 closed = value.lower() in ("ja", "j", "1", "true")
+                continue
+            if key == "endphase":
+                finale = value.lower() in ("ja", "j", "1", "true")
                 continue
             if key == "courts":
                 courts = [c for c in value.split(",") if c.strip()]
@@ -262,7 +267,7 @@ def loads(text: str) -> Tournament:
 
     for r in rounds:
         t.rounds.append(_build_round(r, by_name, t.courts))
-    t.mode, t.closed = mode, closed
+    t.mode, t.closed, t.finale = mode, closed, finale
     if games:
         if mode != "feld":
             raise TextFormatError(games[0][3], games[0][4], "'spiele:' gibt es nur mit 'modus: feld'")

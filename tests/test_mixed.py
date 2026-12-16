@@ -81,6 +81,15 @@ class MixedTeamsTest(unittest.TestCase):
         second = {frozenset((frozenset(m.team_a), frozenset(m.team_b))) for m in rnd2.matches}
         self.assertFalse(first & second)
 
+    def test_pairing_avoids_men_vs_women(self):
+        # Ohne Regel würden die benachbarten Teams 1 und 2 (MM gegen WW) gegeneinander spielen
+        t = make("m m m m w w w w")
+        m1, m2, m3, m4, w1, w2, w3, w4 = t.players
+        rnd = t.start_round([(m1, m2), (w1, w2), (m3, w3), (m4, w4)])
+        for m in rnd.matches:
+            genders = {t._team_gender(m.team_a), t._team_gender(m.team_b)}
+            self.assertNotEqual(genders, {"m", "w"})
+
     def test_unknown_gender_fits_anyone(self):
         t = make("m m ? ?")
         teams, _ = t.suggest_teams()

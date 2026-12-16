@@ -295,7 +295,7 @@ function renderStatus() {
   if (S.mode === "feld") {
     const done = S.games.filter((g) => g.result).length;
     box.replaceChildren(el("b", {}, `${active} Spieler`), " aktiv · ", el("b", {}, "Feld-Modus"),
-      ` · ${done} Spiele fertig` + (S.closed ? " · Schluss" : ""));
+      ` · ${done} Spiele fertig` + (S.closed ? " · Schluss" : S.finale && S.finale.active ? " · Endphase" : ""));
     return;
   }
   box.replaceChildren(
@@ -350,9 +350,8 @@ const proposalFull = (p) => p.teams.flat().every(Boolean);
 const usedElsewhere = (court) => Object.entries(proposals).filter(([c]) => c !== court).flatMap(([, p]) => proposalIds(p));
 
 /** Vorschlag (neu) berechnen – vom Backend, wie im Runden-Modus. */
-function makeProposal(court, mode, forced = false) {
-  feldMode = mode;
-  fpick = null;
+function makeProposal(court, mode, forced = false, retry = false) {
+  if (!retry) { feldMode = mode; fpick = null; }
   if (mode === "manual") {
     proposals[court] = { mode, teams: [[null, null], [null, null]], forced };
     return;
@@ -365,12 +364,14 @@ function makeProposal(court, mode, forced = false) {
 function syncProposals() {
   const free = S.court_status.filter((c) => !c.game).map((c) => c.name);
   for (const court of Object.keys(proposals)) {
-    if (!free.includes(court) || (S.closed && !proposals[court].forced)) delete proposals[court];
+    if (!free.includes(court) || (S.no_new_games && !proposals[court].forced)) delete proposals[court];
   }
   const waiting = new Set(S.waiting);
   for (const court of free) {
     const p = proposals[court];
-    if (!p) { if (!S.closed) makeProposal(court, feldMode); continue; }
+    if (!p) { if (!S.no_new_games) makeProposal(court, feldMode); continue; }
+    // z.B. Endphase: wer noch ein Spiel braucht, spielte gerade – jetzt nochmals versuchen
+    if (p.error && p.mode !== "manual") { makeProposal(court, p.mode, p.forced, true); continue; }
     const others = new Set(usedElsewhere(court));
     const stale = proposalIds(p).some((id) => !waiting.has(id) || others.has(id));
     if (!stale) continue;
@@ -400,7 +401,8 @@ function feldView() {
     el("div", { class: "card-head" },
       el("h2", {}, started ? "Spielbetrieb" : "Spiele starten"),
       el("span", { class: "muted" }, `${S.games.filter((g) => g.result).length} Spiele fertig · ${S.waiting.length} warten`)),
-    S.closed ? el("div", { class: "notice warn" }, "Schluss: Für frei werdende Courts gibt es keinen Vorschlag mehr.") : null,
+    S.closed ? el("div", { class: "notice warn" }, "Schluss: Für frei werdende Courts gibt es keinen Vorschlag mehr.")
+      : finaleNotice(),
     active < 4 * courts.length + 2 ? el("p", { class: "small muted" },
       `Hinweis: Bei ${active} Spielern auf ${courts.length} Courts warten nur wenige – die Teams wechseln dann kaum. `
       + `Ideal sind mindestens ${4 * courts.length + 2} Spieler.`) : null,
@@ -409,6 +411,7 @@ function feldView() {
         `▶ Alle ${ready.length} Spiele starten`) : null,
       el("button", { class: "btn", onclick: () => sendToDisplay("preview", "Intro der laufenden Spiele") }, "▶ Intro auf Anzeige"),
       el("button", { class: "btn", onclick: () => sendToDisplay("live", "Laufende Spiele") }, "Laufende Spiele auf Anzeige"),
+      started && !S.closed ? finaleButton() : null,
       started ? el("button", {
         class: "btn" + (S.closed ? "" : " danger"),
         onclick: () => {
@@ -417,8 +420,10 @@ function feldView() {
           }
         },
       }, S.closed ? "Doch weiterspielen" : "Schluss (keine neuen Spiele)") : null),
-    el("p", { class: "small muted" }, "Ist ein Court frei, erscheint ein Vorschlag fürs nächste Spiel: wer am wenigsten gespielt hat, "
-      + "kommt dran (höchstens 1 Spiel Unterschied). Ansehen, bei Bedarf tauschen, dann starten."));
+    el("p", { class: "small muted" }, "Ist ein Court frei, erscheint ein Vorschlag fürs nächste Spiel (höchstens 2 Spiele Unterschied, "
+      + "kein Team zweimal, möglichst mixed). Ansehen, bei Bedarf tauschen, dann starten. "
+      + "Gegen Ende – etwa ein Spiel vor Schluss – „Ausgleichen & Schluss“ drücken: Dann spielen nur noch die, die weniger "
+      + "Spiele haben, bis alle höchstens 1 Spiel auseinander liegen; danach kommen keine neuen Spiele mehr."));
   parts.push(head);
   for (const c of courts) {
     const game = c.game ? S.games.find((g) => g.id === c.game) : null;
@@ -447,6 +452,35 @@ function feldView() {
     + "Erst ein oder zwei Sätze eingetragen = Zwischenstand (der Court bleibt belegt). "
     + "Fehlt jemand: auf „abwesend“ setzen (der Vorschlag passt sich an) bzw. ein laufendes Spiel streichen."));
   return el("div", {}, parts);
+}
+
+/** Endphase: Stand des Ausgleichs (oder null). */
+function finaleNotice() {
+  const f = S.finale;
+  if (!f || !f.active) return null;
+  if (f.done) {
+    return el("div", { class: "notice ok" }, `Ausgeglichen: Alle haben ${f.min === f.max ? f.min : `${f.min}–${f.max}`} Spiele. `
+      + "Keine neuen Spiele mehr – die laufenden fertig spielen.");
+  }
+  return el("div", { class: "notice warn" }, `Endphase: Nur noch Ausgleichsspiele (wer am wenigsten gespielt hat), `
+    + `bis alle höchstens 1 Spiel auseinander liegen – noch ca. ${f.games} ${f.games === 1 ? "Spiel" : "Spiele"}. `
+    + `Jetzt: ${f.min}–${f.max} Spiele.`);
+}
+
+function finaleButton() {
+  const f = S.finale;
+  if (!f) return null;
+  if (f.active) return el("button", { class: "btn", onclick: () => act("set_finale", { finale: false }) }, "Endphase beenden");
+  const label = f.done ? "Ausgleichen & Schluss (schon ausgeglichen)" : `Ausgleichen & Schluss (ca. ${f.games} ${f.games === 1 ? "Spiel" : "Spiele"})`;
+  return el("button", {
+    class: "btn",
+    onclick: () => {
+      const msg = f.done
+        ? "Alle liegen schon höchstens 1 Spiel auseinander – es kommen keine neuen Spiele mehr. Endphase starten?"
+        : `Endphase starten? Es spielen nur noch die, die weniger Spiele haben (ca. ${f.games} Spiele), danach ist Schluss.`;
+      if (confirm(msg)) act("set_finale", { finale: true });
+    },
+  }, label);
 }
 
 /** Vorschlag fürs nächste Spiel auf einem freien Court. */
@@ -902,8 +936,8 @@ function renderTournamentMode() {
   $("#tmode-state").textContent = locked ? "festgelegt (es wurde schon gespielt)" : "";
   $("#tmode-info").textContent = S.mode === "feld"
     ? "Feld: keine Runden. Jeder frei gewordene Court bekommt gleich einen Vorschlag fürs nächste Spiel; wer am wenigsten gespielt hat, "
-      + "kommt dran (höchstens 1 Spiel Unterschied). Nie dieselbe Partie zweimal, möglichst kein Team zweimal, möglichst mixed; "
-      + "bei „Spielstärke“ spielen Ähnlichstarke zusammen. Rangliste nach Punkten pro Spiel."
+      + "kommt dran (höchstens 2 Spiele Unterschied; am Schluss „Ausgleichen“ auf höchstens 1). Kein Team zweimal, möglichst mixed; "
+      + "bei „Spielstärke“ spielen ähnlich starke Teams gegeneinander. Rangliste nach Punkten pro Spiel."
     : "Runden: Schweizer System in Runden – Teams einteilen, Runde starten, alle Resultate, nächste Runde.";
 }
 

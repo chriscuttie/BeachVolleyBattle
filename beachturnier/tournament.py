@@ -30,6 +30,8 @@ MIXED_PENALTY = 1e9
 # und nie dieselbe Partie (gleiche zwei Teams) nochmals.
 REPEAT_PARTNER_PENALTY = 1e12
 REPEAT_MATCH_PENALTY = 1e15
+# Paarung im Runden-Modus: Männerteam gegen Frauenteam vermeiden (vor der Punktnähe)
+MEN_VS_WOMEN_PENALTY = 1e6
 MODES = ("runden", "feld")
 
 
@@ -161,7 +163,7 @@ class Tournament:
         bye_points: int = 2,
         rematch_penalty: float = 10.0,
         partner_penalty: float = 100.0,
-        game_tolerance: int = 1,
+        game_tolerance: int = 2,
     ):
         """
         bye_points: Punkte für Spieler, die eine Runde aussetzen müssen
@@ -169,8 +171,8 @@ class Tournament:
         rematch_penalty: Strafkosten pro früherer Begegnung zweier Spieler als
             Gegner. Zum Vergleich: Punktdifferenz d zwischen zwei Teams kostet d².
         partner_penalty: Strafkosten für wiederholte Partner (nur Team-Vorschlag).
-        game_tolerance: Feld-Modus – wie viele Spiele mehr jemand haben darf als der wartende
-            Spieler mit den wenigsten Spielen, um trotzdem ausgewählt zu werden.
+        game_tolerance: Feld-Modus – wie viele Spiele jemand nach dem Start eines Spiels
+            höchstens mehr haben darf als der Spieler mit den wenigsten (Standard 2).
         """
         self.name = name
         self.bye_points = bye_points
@@ -189,6 +191,9 @@ class Tournament:
         self.games: list[Match] = []  # Feld-Modus: alle Spiele in Startreihenfolge
         self.game_tolerance = game_tolerance
         self.closed = False  # Feld-Modus: Schluss – keine neuen Spiele mehr
+        # Feld-Modus: Endphase – nur noch Ausgleichsspiele, bis alle höchstens 1 Spiel
+        # auseinander liegen; danach keine neuen Spiele mehr
+        self.finale = False
 
     # ------------------------------------------------------------------ Spieler
 
@@ -321,7 +326,8 @@ class Tournament:
 
         Das System paart die Teams nach Schweizer System (Teams mit ähnlicher
         Punktzahl gegeneinander, Wiederholungsbegegnungen werden vermieden, eine
-        identische Partie – gleiche zwei Teams – nur, wenn es gar nicht anders geht)
+        identische Partie – gleiche zwei Teams – nur, wenn es gar nicht anders geht,
+        Männerteam gegen Frauenteam nur, wenn es nicht anders geht)
         und weist die Courts zu (Court 1 = stärkste Partie).
         """
         if self.mode == "feld":
@@ -353,10 +359,13 @@ class Tournament:
             bye_team = ranked.pop(idx)
 
         points = [strength(t)[0] for t in ranked]
+        team_gender = [self._team_gender(t) for t in ranked]
 
         def cost(i: int, j: int) -> float:
+            men_vs_women = {team_gender[i], team_gender[j]} == {"m", "w"}
             return (
                 (points[i] - points[j]) ** 2
+                + MEN_VS_WOMEN_PENALTY * men_vs_women
                 + self.rematch_penalty * history.times_opposed(ranked[i], ranked[j])
                 + REPEAT_MATCH_PENALTY * history.matchups[frozenset((frozenset(ranked[i]), frozenset(ranked[j])))]
                 + 1e-4 * abs(i - j)  # Tie-Break: in der Rangliste benachbarte Teams bevorzugen
@@ -504,20 +513,60 @@ class Tournament:
         waiting = [p for p in self.waiting_players() if p.id not in set(exclude)]
         if len(waiting) < 4:
             raise TournamentError(f"Zu wenige wartende Spieler ({len(waiting)} von 4)")
-        count, last = self.games_played(), self._last_game()
-        # Wer später kommt (oder lange abwesend war), bekommt Vorrang, aber keine Spiele
-        # "nachgeliefert" – sonst müsste er pausenlos durchspielen.
-        active_counts = sorted(count[p.id] for p in self.active_players())
-        floor = active_counts[len(active_counts) // 2] - 1
+        counts, last = self.effective_games(), self._last_game()
+        if self.finale:
+            status = self.finale_status()
+            if status["done"]:
+                raise TournamentError("Ausgeglichen – in der Endphase gibt es keine neuen Spiele mehr")
+            if not any(counts[p.id] <= status["max"] - 2 for p in waiting):
+                raise TournamentError("Ausgleich: Wer noch ein Spiel braucht, spielt gerade – "
+                                      "warten, bis ein Court frei wird")
         standings = {s.player_id: s for s in self.standings()}
         candidates = [
-            feld.Candidate(p.id, max(count[p.id], floor), standings[p.id].points, standings[p.id].matches,
+            feld.Candidate(p.id, counts[p.id], standings[p.id].points, standings[p.id].matches,
                            last.get(p.id, 0), p.gender)
             for p in waiting
         ]
         history = self._history(include_open=True)
         return feld.pick_game(candidates, self.game_tolerance, history.partners, history.opponents,
-                              self.rng, mode=mode, played=history.matchups)
+                              self.rng, mode=mode, played=history.matchups,
+                              least=min(counts.values()), finale=self.finale)
+
+    def effective_games(self) -> dict[str, int]:
+        """Feld-Modus: Spielzahl (fertige + laufende) der anwesenden Spieler, wie sie für die
+        Fairness zählt. Wer später kommt (oder lange abwesend war), zählt mit mindestens
+        Median - 1: Er bekommt Vorrang, aber keine Spiele "nachgeliefert" – sonst müsste er
+        pausenlos durchspielen."""
+        count = self.games_played()
+        active = [p.id for p in self.active_players()]
+        if not active:
+            return {}
+        ordered = sorted(count[pid] for pid in active)
+        floor = ordered[len(ordered) // 2] - 1
+        return {pid: max(count[pid], floor) for pid in active}
+
+    def finale_status(self) -> dict:
+        """Feld-Modus: Stand des Ausgleichs. min/max: wenigste/meiste Spiele (inkl. laufender,
+        nur Anwesende), done: höchstens 1 Spiel Unterschied, games: grob geschätzt, wie viele
+        Spiele es noch braucht, bis alle höchstens 1 Spiel auseinander liegen."""
+        counts = self.effective_games()
+        if not counts:
+            return {"active": self.finale, "done": True, "min": 0, "max": 0, "games": 0}
+        low, high = min(counts.values()), max(counts.values())
+        missing = sum(max(0, high - 1 - c) for c in counts.values())
+        return {"active": self.finale, "done": high - low <= 1, "min": low, "max": high,
+                "games": -(-missing // 4)}
+
+    @property
+    def no_new_games(self) -> bool:
+        """Feld-Modus: Schluss gedrückt oder Endphase abgeschlossen."""
+        return self.closed or (self.finale and self.finale_status()["done"])
+
+    def set_finale(self, finale: bool) -> None:
+        """Feld-Modus: Endphase ein/aus (Knopf "Ausgleichen & Schluss")."""
+        if self.mode != "feld":
+            raise TournamentError("Nur im Feld-Modus")
+        self.finale = bool(finale)
 
     def check_game(self, team_a: Sequence[str], team_b: Sequence[str]) -> dict:
         """Feld-Modus: Hinweise zu einem (evtl. von Hand geänderten) Spiel, ändert nichts.
@@ -580,7 +629,12 @@ class Tournament:
         for court in self.free_courts():
             if len(self.waiting_players()) < 4:
                 break
-            started.append(self.next_game(court, mode))
+            try:
+                started.append(self.next_game(court, mode))
+            except TournamentError:
+                if not started:
+                    raise
+                break
         if not started:
             raise TournamentError("Kein freier Court oder zu wenige wartende Spieler")
         return started
@@ -600,6 +654,11 @@ class Tournament:
     def set_closed(self, closed: bool) -> None:
         """Feld-Modus: Schluss – nach einem Resultat wird kein neues Spiel mehr angesetzt."""
         self.closed = bool(closed)
+
+    def _team_gender(self, team: Sequence[str]) -> Optional[str]:
+        """"m" bzw. "w", wenn beide Spieler dieses Geschlecht haben (kein Mixed-Team), sonst None."""
+        a, b = (self.players[pid].gender for pid in team)
+        return a if a and a == b else None
 
     def _court(self, name: str) -> str:
         for c in self.courts:
@@ -814,6 +873,7 @@ class Tournament:
             "mode": self.mode,
             "courts": self.courts,
             "closed": self.closed,
+            "finale": self.finale,
             "next_player_no": self._next_player_no,
             "players": [p.to_dict() for p in self.players.values()],
             "rounds": [r.to_dict() for r in self.rounds],
@@ -828,6 +888,7 @@ class Tournament:
         t.mode = d.get("mode", "runden")
         t.courts = list(d.get("courts", []))
         t.closed = d.get("closed", False)
+        t.finale = d.get("finale", False)
         t.games = [Match.from_dict(m) for m in d.get("games", [])]
         t._next_player_no = d.get("next_player_no", len(t.players) + 1)
         return t

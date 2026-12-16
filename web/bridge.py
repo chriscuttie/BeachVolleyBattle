@@ -75,6 +75,9 @@ def state():
         "name": t.name,
         "mode": t.mode,  # "runden" oder "feld"
         "closed": t.closed,  # Feld-Modus: Schluss, keine neuen Spiele
+        # Feld-Modus: Endphase (Ausgleichen) – {active, done, min, max, games}
+        "finale": t.finale_status() if t.mode == "feld" else None,
+        "no_new_games": t.mode == "feld" and t.no_new_games,
         "bye_points": t.bye_points,
         "courts": t.courts,
         # Feld-Modus: alle Spiele in Startreihenfolge, Courts mit laufendem Spiel, Warteschlange
@@ -245,7 +248,9 @@ def record_result(match_id, result):
         pa, pb = match_points(m.result)
         winner = m.team_a if pa > pb else m.team_b
         text = f"{_names(t, winner)} gewinnen {max(m.result.sets_a, m.result.sets_b)}:{min(m.result.sets_a, m.result.sets_b)}"
-        if m in t.games and not t.closed:  # Feld-Modus: Court ist frei, Vorschlag fürs nächste Spiel
+        if m in t.games and t.finale and t.finale_status()["done"]:
+            text += " · Ausgeglichen – keine neuen Spiele mehr"
+        elif m in t.games and not t.no_new_games:  # Feld-Modus: Court ist frei, Vorschlag fürs nächste Spiel
             text += f" · {m.court_name} ist frei – Vorschlag prüfen und starten"
         return text
     return _mutate(fn)
@@ -316,6 +321,18 @@ def start_game(court_name, team_a, team_b, force=False):
     return _mutate(lambda t: "Spiel gestartet: " + _game_text(t, t.start_game(court_name, team_a, team_b, force=force)))
 
 
+def set_finale(finale):
+    def fn(t):
+        t.set_finale(finale)
+        if not finale:
+            return "Endphase beendet – normaler Spielbetrieb"
+        status = t.finale_status()
+        if status["done"]:
+            return "Endphase: schon ausgeglichen – keine neuen Spiele mehr"
+        return f"Endphase: nur noch Ausgleichsspiele (noch ca. {status['games']})"
+    return _mutate(fn)
+
+
 def cancel_game(match_id, force=False):
     return _mutate(lambda t: f"Spiel {t.cancel_game(match_id, force=force).court} gestrichen")
 
@@ -356,7 +373,7 @@ def undo():
 
 _API = {f.__name__: f for f in (
     add_players, set_active, set_gender, rename_player, remove_player, set_name, set_courts,
-    set_match_court, suggest, set_mode, start_games, next_game, suggest_game, check_game, check_teams, start_game, cancel_game,
+    set_match_court, suggest, set_mode, start_games, next_game, suggest_game, check_game, check_teams, start_game, cancel_game, set_finale,
     set_closed,
     start_round, record_result, clear_result, swap_teams, cancel_round, undo,
 )}

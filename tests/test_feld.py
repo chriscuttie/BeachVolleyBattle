@@ -32,8 +32,10 @@ def tournament(players=16, courts=("Court A", "Court B"), seed=1):
     return t
 
 
-def simulate(t, seed=0, minutes=180, skill=None, mode="similar"):
-    """Spiele mit Spieldauer 12–22 min durchspielen; Resultat nach Spielstärke."""
+def simulate(t, seed=0, minutes=180, skill=None, mode="similar", finale_before=15, spreads=None):
+    """Spiele mit Spieldauer 12–22 min durchspielen; Resultat nach Spielstärke.
+    finale_before Minuten vor Schluss: Endphase (Ausgleichen); spreads: sammelt den
+    Unterschied der Spielzahlen nach jedem Spielstart."""
     rng = random.Random(seed)
     skill = skill or {pid: rng.gauss(0, 1) for pid in t.players}
     t.start_games(mode)
@@ -41,14 +43,24 @@ def simulate(t, seed=0, minutes=180, skill=None, mode="similar"):
     while ends:
         court = min(ends, key=ends.get)
         now = ends.pop(court)
-        if now > minutes:
-            t.set_closed(True)
+        if now > minutes - finale_before:
+            t.set_finale(True)
+        if now > minutes + 60:
+            t.set_closed(True)  # Notbremse, falls der Ausgleich nicht klappt
         m = next(g for g in t.open_games() if g.court_name == court)
         diff = sum(skill[p] for p in m.team_a) - sum(skill[p] for p in m.team_b) + rng.gauss(0, 1)
         t.record_result(m.id, WIN if diff > 0 else LOSS)
-        if not t.closed and len(t.waiting_players()) >= 4:
-            t.next_game(court, mode)
-            ends[court] = now + rng.uniform(12, 22)
+        for free in t.free_courts():  # auch Courts, die in der Endphase warten mussten
+            if t.no_new_games or len(t.waiting_players()) < 4:
+                break
+            try:
+                t.next_game(free, mode)
+            except TournamentError:
+                continue
+            ends[free] = now + rng.uniform(12, 22)
+            if spreads is not None:
+                counts = t.effective_games().values()
+                spreads.append(max(counts) - min(counts))
     return t
 
 
@@ -121,9 +133,13 @@ class FeldTest(unittest.TestCase):
 
     def test_fair_game_counts(self):
         for seed in range(10):
-            t = simulate(tournament(seed=seed), seed=seed)
+            spreads = []
+            t = simulate(tournament(seed=seed), seed=seed, spreads=spreads)
+            self.assertLessEqual(max(spreads), 2, seed)  # unterwegs höchstens 2 Spiele Unterschied
             counts = t.games_played().values()
-            self.assertLessEqual(max(counts) - min(counts), 1, seed)
+            self.assertLessEqual(max(counts) - min(counts), 1, seed)  # nach der Endphase höchstens 1
+            self.assertTrue(t.finale_status()["done"])
+            self.assertFalse(t.closed, seed)  # ohne Notbremse
             self.assertGreater(len(t.games), 15)
 
     def assertNoRepeats(self, t, max_not_mixed=6):
@@ -170,18 +186,81 @@ class FeldTest(unittest.TestCase):
                              {frozenset((frozenset(x), frozenset(y))) for x, y in
                               [((a, b), (c, d)), ((a, c), (b, d)), ((a, d), (b, c))]})
 
-    def test_identical_match_widens_fairness(self):
+    def test_tolerance_two_avoids_repeated_teams(self):
+        """Spielraum 2: lieber jemand mit einem Spiel mehr als ein Team zweimal."""
         from beachturnier import feld
         cands = [feld.Candidate(f"p{i}", 0 if i < 4 else 1, 0, 0, 0, None) for i in range(5)]
-        played = {feld.matchup_key(x, y) for x, y in
-                  [(("p0", "p1"), ("p2", "p3")), (("p0", "p2"), ("p1", "p3")), (("p0", "p3"), ("p1", "p2"))]}
+        partners = {frozenset(team): 1 for team in
+                    [("p0", "p1"), ("p2", "p3"), ("p0", "p2"), ("p1", "p3"), ("p0", "p3"), ("p1", "p2")]}
         for mode in ("similar", "random"):
-            team_a, team_b = feld.pick_game(cands, 1, {}, {}, random.Random(1), mode, played=played)
-            self.assertNotIn(feld.matchup_key(team_a, team_b), played)
+            team_a, team_b = feld.pick_game(cands, 2, partners, {}, random.Random(1), mode)
             self.assertIn("p4", team_a + team_b)
+            # Toleranz 1: p4 hätte danach 2 Spiele mehr als ein anderer -> nicht erlaubt
+            team_a, team_b = feld.pick_game(cands, 1, partners, {}, random.Random(1), mode)
+            self.assertNotIn("p4", team_a + team_b)
         # ohne Vorgeschichte bleibt es bei den vier mit den wenigsten Spielen
-        team_a, team_b = feld.pick_game(cands, 1, {}, {}, random.Random(1))
+        team_a, team_b = feld.pick_game(cands, 2, {}, {}, random.Random(1))
         self.assertNotIn("p4", team_a + team_b)
+        # least: jemand, der gerade spielt, hat erst 0 Spiele -> p0..p3 mit 1 Spiel, p4 mit 2: nicht erlaubt
+        cands = [feld.Candidate(f"p{i}", 1 if i < 4 else 2, 0, 0, 0, None) for i in range(5)]
+        team_a, team_b = feld.pick_game(cands, 2, partners, {}, random.Random(1), least=0)
+        self.assertNotIn("p4", team_a + team_b)
+
+    def test_men_vs_women_avoided(self):
+        """Männerteam gegen Frauenteam ist teurer als zwei Spiele mit je einem Team ohne Mixed,
+        aber billiger als ein wiederholtes Team."""
+        from beachturnier import feld
+        g = "m m w w m".split()
+        cands = [feld.Candidate(f"p{i}", 0, 0, 0, 0, g[i]) for i in range(5)]
+        # p0+p2, p0+p3, p1+p2, p1+p3 schon zusammen -> mit p0..p3 nur noch MM gegen WW
+        partners = {frozenset(team): 1 for team in [("p0", "p2"), ("p0", "p3"), ("p1", "p2"), ("p1", "p3")]}
+        team_a, team_b = feld.pick_game(cands, 1, partners, {}, random.Random(1))
+        self.assertIn("p4", team_a + team_b)  # 3 Männer + 1 Frau statt MM gegen WW
+        cands = cands[:4]
+        team_a, team_b = feld.pick_game(cands, 1, partners, {}, random.Random(1))
+        self.assertEqual({frozenset(team_a), frozenset(team_b)},  # lieber MM/WW als ein Team zweimal
+                         {frozenset(("p0", "p1")), frozenset(("p2", "p3"))})
+
+    def test_finale(self):
+        t = tournament()
+        a, b = t.start_games()
+        t.record_result(a.id, WIN)
+        t.start_game("Court A", (a.team_a[0], a.team_b[0]), (a.team_a[1], a.team_b[1]))
+        # 4 Spieler mit 2 Spielen, 4 mit 1 (S2 läuft), 8 noch ohne Spiel
+        status = t.finale_status()
+        self.assertEqual((status["min"], status["max"], status["done"], status["games"]), (0, 2, False, 2))
+        t.set_finale(True)
+        self.assertFalse(t.no_new_games)
+        for match, court in ((b, "Court B"), (t.games[-1], "Court A")):
+            t.record_result(match.id, WIN)
+            g = t.next_game(court)
+            counts = t.games_played()
+            self.assertTrue(all(counts[pid] == 1 for pid in g.team_a + g.team_b))  # nur wer keins hatte
+        self.assertTrue(t.finale_status()["done"])  # jetzt alle 1–2 Spiele
+        self.assertTrue(t.no_new_games)
+        with self.assertRaises(TournamentError):
+            t.suggest_game()
+        self.assertIn("endphase: ja", dumps(t))
+        self.assertTrue(loads(dumps(t)).finale)
+        t.set_finale(False)
+        self.assertNotIn("endphase", dumps(t))
+        self.assertFalse(t.no_new_games)
+
+    def test_finale_waits_for_players_who_need_games(self):
+        t = tournament(players=10)
+        p = [x.id for x in t.players.values()]
+        for court, ta, tb in [("Court A", (p[0], p[1]), (p[2], p[3])), ("Court B", (p[4], p[5]), (p[6], p[7])),
+                              ("Court A", (p[0], p[2]), (p[1], p[3]))]:
+            t.record_result(t.start_game(court, ta, tb).id, WIN)
+        s4 = t.start_game("Court B", (p[0], p[4]), (p[1], p[5]))
+        t.start_game("Court A", (p[8], p[6]), (p[9], p[7]))
+        t.record_result(s4.id, WIN)
+        t.set_finale(True)
+        # Court B ist frei, aber wer noch ein Spiel braucht (p8, p9: 1 Spiel, max 3), spielt gerade
+        self.assertEqual({k: t.finale_status()[k] for k in ("min", "max", "done")}, {"min": 1, "max": 3, "done": False})
+        self.assertFalse(t.no_new_games)
+        with self.assertRaisesRegex(TournamentError, "spielt gerade"):
+            t.suggest_game()
 
     def test_check_and_start_identical_match(self):
         t = tournament()
@@ -269,6 +348,7 @@ class FeldTest(unittest.TestCase):
 
     def test_textformat_roundtrip(self):
         t = simulate(tournament(), minutes=60)
+        t.set_finale(False)
         t.next_game("Court A")
         text = dumps(t)
         self.assertIn("modus: feld", text)
@@ -338,6 +418,14 @@ class FeldBridgeTest(unittest.TestCase):
         self.assertEqual([g["id"] for g in s["games"]], ["S1", "S2", "S3"])
         self.assertIn("points_per_game", s["standings"][0])
         self.assertEqual(sum(p["games"] for p in s["players"]), 12)  # 3 Spiele à 4 Spieler
+        s = json.loads(bridge.state())
+        self.assertEqual(s["finale"]["active"], False)
+        self.assertFalse(s["no_new_games"])
+        res = self.api("set_finale", finale=True)
+        self.assertTrue(res["ok"])
+        self.assertIn("Endphase", res["message"])
+        self.assertTrue(json.loads(bridge.state())["finale"]["active"])
+        self.assertTrue(self.api("set_finale", finale=False)["ok"])
         self.assertTrue(self.api("set_closed", closed=True)["ok"])
         self.assertTrue(self.api("cancel_game", match_id="S3")["ok"])
         self.assertTrue(json.loads(bridge.state())["closed"])
@@ -357,8 +445,13 @@ class FeldCliTest(unittest.TestCase):
                 shell.onecmd(line)
             free = [p.name for p in load(path).waiting_players()][:4]
             shell.onecmd(f"spiel court a {free[0]}+{free[1]} {free[2]}+{free[3]}")
+            shell.onecmd("ausgleich")
+            shell.onecmd("spiele")
+            shell.onecmd("ausgleich aus")
             shell.onecmd("schluss")
             text = out.getvalue()
+            self.assertRegex(text, r"Endphase|Schon ausgeglichen")
+            self.assertIn("Endphase aus", text)
             self.assertNotIn("Fehler", text)
             self.assertIn("Nächstes Spiel:", text)
             self.assertIn("Pkt/Sp", text)

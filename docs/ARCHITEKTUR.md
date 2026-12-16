@@ -145,6 +145,8 @@ a, b = t.suggest_game("random")          # Vorschlag ("similar"/"random"), ände
 t.start_game("Court A", a, b)            # (evtl. getauschte) Teams starten -> Spiel "S3"
 t.waiting_players(); t.open_games()      # Warteschlange, laufende Spiele
 t.cancel_game("S3"); t.next_game("Court A")   # next_game = suggest_game + start_game
+t.finale_status()                        # {active, done, min, max, games}: Ausgleich nötig?
+t.set_finale(True)                       # Endphase: nur noch Ausgleichsspiele, dann Schluss
 t.set_closed(True)                       # Schluss: keine neuen Spiele mehr
 t.standings()                            # Rang nach Punkten pro Spiel (points_per_game)
 ```

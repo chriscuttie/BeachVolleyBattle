@@ -62,27 +62,35 @@ nichts gespielt wurde:
   dann **▶ Spiel starten** (zu Beginn: „Alle N Spiele starten“). Im Text-UI wird das nächste
   Spiel direkt angesetzt (`weiter A zufall`, oder eigene Teams mit `spiel A Anna+Ben Cleo+Dan`).
   Der Vorschlag folgt diesen Regeln, in dieser Reihenfolge (gilt für Spielstärke und Zufall):
-  - **Nie dieselbe Partie zweimal** (gleiche zwei Teams). Ginge es sonst nicht, wird dafür
-    sogar die Fairness-Grenze gelockert.
-  - **Fairness**: Wer am wenigsten gespielt hat (bei Gleichstand: wer am längsten
-    wartet), kommt dran. Die Spielzahlen liegen nie mehr als **1 Spiel** auseinander
-    (`spiel-toleranz: 1` in der Datei).
-  - **Kein Team zweimal**, solange es anders geht (sonst das Team, das am seltensten zusammen war).
-  - **Möglichst Mixed-Teams** (eine Team-Wiederholung wiegt schwerer als ein Team ohne Mixed).
-  - Nur bei **Spielstärke**: **Schweizer Idee** – die vier sollen ähnlich stark sein
-    (Punkte pro Spiel), Teams ausgeglichen. Bei **Zufall** entscheidet hier das Los.
+  - **Grenze**: Niemand hat je mehr als **2 Spiele** mehr als ein anderer
+    (`spiel-toleranz: 2` in der Datei). Der Spielraum ist nötig, damit sich Teams nicht wiederholen.
+  - **Kein Team zweimal**, solange es anders geht (sonst das Team, das am seltensten zusammen
+    war). Damit gibt es auch nie dieselbe Partie zweimal.
+  - **Möglichst Mixed-Teams**; **Männerteam gegen Frauenteam** wird besonders vermieden
+    (ein wiederholtes Team wiegt aber noch schwerer).
+  - **Fairness**: Wer weniger gespielt hat (bei Gleichstand: wer am längsten wartet), kommt
+    bevorzugt dran – meist liegen die Spielzahlen nur 0–1 auseinander.
+  - Nur bei **Spielstärke**: **Schweizer System** – ähnlich starke Spieler (Punkte pro Spiel)
+    auf einem Court, ausgeglichene Teams: starke Teams spielen gegen starke. Bei **Zufall**
+    entscheidet hier das Los.
   - Zuletzt: möglichst keine wiederholten Gegner.
+  - **Endphase „Ausgleichen & Schluss“** (etwa ein Spiel vor Schluss drücken; Text-UI
+    `ausgleich`): Ab dann spielen nur noch die, die am wenigsten Spiele haben – Ausgleich geht
+    jetzt vor Mixed und Team-Wiederholung –, bis alle höchstens **1 Spiel** auseinander liegen.
+    Danach kommen keine neuen Spiele mehr. Das Admin-Tool zeigt vorher, wie viele
+    Ausgleichsspiele es ungefähr braucht.
   - Ändert man den Vorschlag von Hand, zeigt das Admin-Tool Hinweise („spielten schon
     zusammen“, „nicht mixed“); eine schon gespielte Partie startet nur nach Rückfrage.
-  - Simulation (16 Spieler, 2 Courts, 3 Stunden): keine wiederholte Partie, kein Team zweimal,
-    im Schnitt etwa ein Spiel Männer- gegen Frauenteam pro Turnier (`tools/simulate_feld.py`).
+  - Simulation (16 bzw. 14 Spieler, 2 Courts, 3 Stunden, Endphase 15 min vor Schluss): kein
+    Team zweimal, keine Teams ohne Mixed, am Schluss höchstens 1 Spiel Unterschied, das
+    letzte Spiel endet im Schnitt ~1 min nach Schluss (`tools/simulate_feld.py`).
   - **Rangliste nach Punkten pro Spiel** (dann Buchholz pro Spiel, Satz-, Balldifferenz) –
     nicht alle haben gleich viele Spiele. Keine Freilos-Punkte.
   - Wer geht: auf „abwesend“ setzen (wird nicht mehr eingeteilt, Rang bleibt). Wer später
     kommt, bekommt Vorrang, muss aber nicht pausenlos durchspielen.
   - Fehlt jemand beim Aufruf: abwesend setzen (der Vorschlag passt sich an) bzw. ein schon
     gestartetes Spiel streichen.
-  - Turnierende: **Schluss** – laufende Spiele werden fertig gespielt, es kommen keine neuen.
+  - Sofortiges Ende: **Schluss** – laufende Spiele werden fertig gespielt, es kommen keine neuen.
   - Die Anzeige kündigt jedes neue Spiel in der Ansicht AKTUELLE RUNDE automatisch mit den
     Fighter-Intros an.
   - Ideal: mindestens 4 × Courts + 2 Spieler (z.B. 10+ auf 2 Courts), sonst wechseln die Teams kaum.
@@ -266,7 +274,8 @@ aller bisherigen Gegner) → Satzdifferenz → Ballpunktdifferenz.
 
 **Paarung**: Gesucht wird die Paarung mit den geringsten Gesamtkosten, wobei pro Partie gilt:
 `Kosten = (Punktdifferenz der Teams)² + rematch_penalty × frühere Begegnungen als Gegner`,
-dazu eine sehr hohe Strafe für eine identische Partie (dieselben zwei Teams wie früher).
+dazu eine sehr hohe Strafe für eine identische Partie (dieselben zwei Teams wie früher) und
+eine hohe für Männerteam gegen Frauenteam (wiegt mehr als die Punktnähe).
 „Frühere Begegnungen“ zählt auf Spielerebene: Haben A und X schon gegeneinander gespielt,
 kostet es Strafe, wenn das Team von A wieder auf das Team von X trifft. Bis 24 Teams
 (48 Spieler) wird exakt optimiert, darüber mit einer schnellen Näherung.

@@ -63,7 +63,9 @@ Befehle (Namen dürfen abgekürzt werden, solange eindeutig: "ann" = Anna)
     weiter A                     Nächstes Spiel auf Court A ansetzen (weiter A zufall = zufällig)
     spiel A Anna+Ben Carla+Eva   Spiel auf Court A mit eigenen Teams ansetzen
     streichen 12                 Spiel 12 streichen (z.B. jemand fehlt: erst 'abwesend')
-    schluss / schluss aus        Keine neuen Spiele mehr ansetzen (Turnierende)
+    ausgleich / ausgleich aus    Endphase: nur noch Ausgleichsspiele, bis alle höchstens 1 Spiel
+                                 auseinander liegen, dann Schluss (etwa ein Spiel vor Ende)
+    schluss / schluss aus        Keine neuen Spiele mehr ansetzen (sofort)
 
   Sonstiges
     tabelle                      Rangliste (Spieler)
@@ -355,14 +357,25 @@ class Shell(cmd.Cmd):
         self.out(f"{match.id}: {winner} gewinnt {sets} gegen {loser}   "
                  f"(+{max(points)} / +{min(points)} Punkte)")
         if t.mode == "feld":
-            # Text-UI: der Court bekommt gleich das nächste Spiel (ändern: streichen + weiter)
-            if not t.closed and match.court_name in t.free_courts() and len(t.waiting_players()) >= 4:
-                self.out("Nächstes Spiel:")
-                self._show_game(t, t.next_game(match.court_name))
-            elif t.closed:
+            # Text-UI: freie Courts bekommen gleich das nächste Spiel (ändern: streichen + weiter)
+            if t.closed:
                 self.out("Schluss – kein neues Spiel angesetzt.")
-            else:
-                self.out(f"Kein neues Spiel auf {match.court_name}: zu wenige wartende Spieler.")
+                return
+            for court in t.free_courts():
+                if t.no_new_games:
+                    status = t.finale_status()
+                    self.out(f"Ausgeglichen ({status['min']}–{status['max']} Spiele) – keine neuen Spiele mehr.")
+                    break
+                if len(t.waiting_players()) < 4:
+                    self.out(f"Kein neues Spiel auf {court}: zu wenige wartende Spieler.")
+                    break
+                try:
+                    game = t.next_game(court)
+                except TournamentError as e:
+                    self.out(f"{court}: {e}")
+                    continue
+                self.out("Nächstes Spiel:")
+                self._show_game(t, game)
             return
         rnd = t.current_round
         open_courts = [str(m.court) for m in rnd.matches if not m.finished]
@@ -496,6 +509,19 @@ class Shell(cmd.Cmd):
         t.set_closed(arg.strip().lower() not in ("aus", "nein", "n"))
         self.out("Schluss: keine neuen Spiele mehr." if t.closed else "Spielbetrieb läuft weiter.")
 
+    @_command(mutating=True)
+    def do_ausgleich(self, t: Tournament, arg: str) -> None:
+        t.set_finale(arg.strip().lower() not in ("aus", "nein", "n"))
+        if not t.finale:
+            self.out("Endphase aus – normaler Spielbetrieb.")
+            return
+        status = t.finale_status()
+        if status["done"]:
+            self.out(f"Schon ausgeglichen ({status['min']}–{status['max']} Spiele) – keine neuen Spiele mehr.")
+        else:
+            self.out(f"Endphase: nur noch Ausgleichsspiele, noch ca. {status['games']} "
+                     f"(jetzt {status['min']}–{status['max']} Spiele).")
+
     @_command(mutating=False)
     def do_spiele(self, t: Tournament, arg: str) -> None:
         self._show_games(t)
@@ -513,13 +539,16 @@ class Shell(cmd.Cmd):
             if game:
                 self._show_game(t, game)
             else:
-                self.out(f"  {court}: frei" + ("" if t.closed else f"  (weiter {court})"))
+                self.out(f"  {court}: frei" + ("" if t.no_new_games else f"  (weiter {court})"))
         waiting = t.waiting_players()
         if waiting:
             self.out("Wartend: " + ", ".join(f"{p.name} ({count[p.id]})" for p in waiting))
         done = sum(m.finished for m in t.games)
-        self.out(f"{done} Spiele fertig" + (" – SCHLUSS, keine neuen Spiele" if t.closed else "")
-                 + ".  (Zahl in Klammern = gespielte Spiele)")
+        status = t.finale_status()
+        phase = (" – SCHLUSS, keine neuen Spiele" if t.closed
+                 else " – AUSGEGLICHEN, keine neuen Spiele" if t.no_new_games
+                 else f" – ENDPHASE, noch ca. {status['games']} Ausgleichsspiele" if t.finale else "")
+        self.out(f"{done} Spiele fertig" + phase + ".  (Zahl in Klammern = gespielte Spiele)")
 
     def _show_round(self, t: Tournament, rnd: Round) -> None:
         before = {s.player_id: s.points for s in t.standings(before_round=rnd.number)}
