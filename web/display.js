@@ -1,13 +1,13 @@
 // Beach Volley Battle – Anzeige für alle Spielenden:
-// PUNKTESTAND, TURNIER, PREVIEW (Ankündigung der nächsten Runde) und AKTUELLE RUNDE (Endlosschleife).
+// PUNKTESTAND, TURNIER, PREVIEW (Ankündigung der nächsten Runde) und ANZEIGEMODUS (Endlosschleife).
 
-const SLIDE_SECONDS = 10;  // AKTUELLE RUNDE: pro Partie
-const SCORES_SECONDS = 20; // AKTUELLE RUNDE: Punktestand nach allen Partien
+const SLIDE_SECONDS = 10;  // ANZEIGEMODUS: pro Partie
+const SCORES_SECONDS = 20; // ANZEIGEMODUS: Punktestand nach allen Partien
 const CANCEL = Symbol("cancel");
 let displayToken = 0;      // jede neue Anzeige bricht laufende Abläufe ab
 let scoreMode = "player";  // PUNKTESTAND: "player" oder "team"
 
-// Feld-Modus: neu angesetzte Spiele kündigt die Anzeige (in AKTUELLE RUNDE) automatisch an
+// Feld-Modus: neu angesetzte Spiele kündigt die Anzeige (in ANZEIGEMODUS) automatisch an
 let introQueue = null;       // Spiele für die nächste PREVIEW (null = alle laufenden)
 const introSeen = new Set(); // schon angekündigte Spiele
 
@@ -111,17 +111,39 @@ function courtText(m) {
   return m.court_turns > 1 ? `${name} #${m.court_turn}` : name;
 }
 
-/** Feld-Modus: oben die laufenden Spiele (pro Court), darunter alle fertigen, neueste zuerst. */
+/** Feld-Modus: pro Court das laufende Spiel bzw. – wenn der Court frei ist – das zuletzt dort
+ *  gespielte, mit Hinweis "frei" ({m, free}). Courts ohne bisheriges Spiel fehlen. */
+function courtSlots() {
+  if (!(S.court_status || []).length) return runningGames().map((m) => ({ court: m.court_name, m, free: false }));
+  return S.court_status.map((c) => {
+    const game = c.game && S.games.find((g) => g.id === c.game);
+    if (game) return { court: c.name, m: game, free: false };
+    const last = S.games.filter((g) => g.result && g.court_name === c.name).pop();
+    return last ? { court: c.name, m: last, free: true } : null;
+  }).filter(Boolean);
+}
+
+const freeText = (court) => `${court.toUpperCase()} FREI · ` + (S.no_new_games ? "FERTIG GESPIELT" : "NÄCHSTES SPIEL FOLGT");
+
+/** Feld-Modus: oben die Courts (laufendes Spiel oder "frei"), darunter alle fertigen, neueste zuerst. */
 function feldTournament() {
-  const running = runningGames();
+  const slots = courtSlots();
   const done = S.games.filter((g) => g.result).reverse();
   if (!S.games.length) return [el("p", { class: "empty" }, "NOCH KEIN SPIEL GESTARTET")];
-  const section = (title, status, cls, games) => el("section", { class: "t-round" },
+  const running = slots.filter((s) => !s.free).length;
+  const section = (title, status, cls, cards) => el("section", { class: "t-round" },
     el("div", { class: "t-head" }, el("h3", {}, title), el("span", { class: `t-status ${cls}` }, status)),
-    el("div", { class: "t-grid" }, games.map((m) => tournamentMatch(m, m.court))));
+    el("div", { class: "t-grid" }, cards));
+  const card = (s) => {
+    const box = tournamentMatch(s.m, s.m.court);
+    if (s.free) box.prepend(el("div", { class: "tm-free" }, freeText(s.court)));
+    return box;
+  };
+  const status = S.no_new_games ? "LETZTE SPIELE" : S.finale && S.finale.active ? "FINAL PHASE"
+    : `${running} VON ${slots.length} COURTS`;
   return [
-    running.length ? section("NOW PLAYING", S.no_new_games ? "LETZTE SPIELE" : S.finale && S.finale.active ? "FINAL PHASE" : `${running.length} COURTS`, "st-live", running) : null,
-    done.length ? section("RESULTS", `${done.length} SPIELE`, "st-done", done) : null,
+    slots.length && (running || !S.no_new_games) ? section("NOW PLAYING", status, "st-live", slots.map(card)) : null,
+    done.length ? section("RESULTS", `${done.length} SPIELE`, "st-done", done.map((m) => tournamentMatch(m, m.court))) : null,
   ].filter(Boolean);
 }
 
@@ -141,7 +163,7 @@ function tournamentMatch(m, gameNo) {
     side(m.team_b, "b"));
 }
 
-// ------------------------------------------------------------------ VS-Bild (für PREVIEW und AKTUELLE RUNDE)
+// ------------------------------------------------------------------ VS-Bild (für PREVIEW und ANZEIGEMODUS)
 
 function fighter(id, step) {
   return el("div", { class: "fighter", "data-step": step },
@@ -308,7 +330,7 @@ function preloadFighters(rnd) {
   }
 }
 
-// ------------------------------------------------------------------ AKTUELLE RUNDE (Endlosschleife)
+// ------------------------------------------------------------------ ANZEIGEMODUS (Endlosschleife)
 
 async function startLive() {
   const token = displayToken;
@@ -318,10 +340,17 @@ async function startLive() {
   try {
     for (;;) {
       if (bridge) S = JSON.parse(bridge.state()); // immer den neuesten Stand zeigen
-      const rnd = S.error ? null : isFeld() ? (runningGames().length ? feldRound(runningGames()) : null) : currentRound();
+      // Feld-Modus: pro Court eine Folie – laufendes Spiel oder (Court frei) das letzte dort
+      const slots = !S.error && isFeld() && !(S.no_new_games && !runningGames().length) ? courtSlots() : [];
+      const rnd = S.error ? null : isFeld() ? (slots.length ? feldRound(slots.map((s) => s.m)) : null) : currentRound();
       if (rnd && index < rnd.matches.length) {
         const frame = vsFrame(rnd, rnd.matches[index], index + 1, rnd.matches.length);
         frame.classList.add("full");
+        const slot = slots[index];
+        if (slot && slot.free) {
+          frame.classList.add("court-free");
+          frame.append(el("div", { class: "free-banner" }, freeText(slot.court)));
+        }
         crossfade(stage, frame, SLIDE_SECONDS);
         index += 1;
         await waitFor(token, SLIDE_SECONDS * 1000);

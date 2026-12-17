@@ -605,6 +605,26 @@ body.fs.ui-visible .topbar { opacity: 1; pointer-events: auto; }
   border-left: 3px solid var(--red);
 }
 .t-match.done { border-left-color: var(--gold); }
+/* Feld-Modus: Court frei (Spiel fertig, nächstes noch nicht angesetzt) */
+.tm-free { grid-column: 1 / -1; font-family: var(--pixel); font-size: 9px; line-height: 1.6; text-align: center; padding: 6px 8px; background: var(--red); color: var(--text); animation: free-blink 1.6s steps(2, end) infinite; }
+@keyframes free-blink { 50% { background: var(--red-dark); } }
+.free-banner {
+  position: absolute;
+  left: 50%;
+  top: clamp(56px, 13vmin, 150px);
+  z-index: 6;
+  transform: translateX(-50%);
+  max-width: 92%;
+  text-align: center;
+  font-family: var(--pixel);
+  font-size: clamp(11px, 2.6vmin, 30px);
+  line-height: 1.5;
+  padding: .6em 1em;
+  background: var(--red);
+  color: var(--text);
+  box-shadow: 0 0 0 3px #000, 0 0 30px rgba(224, 38, 47, .7);
+  animation: free-blink 1.6s steps(2, end) infinite;
+}
 .tm-head { grid-column: 1 / -1; display: flex; justify-content: space-between; font-family: var(--pixel); font-size: 9px; color: var(--gold); }
 .tm-side { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; min-width: 0; }
 .tm-faces { display: flex; gap: 4px; }
@@ -615,7 +635,7 @@ body.fs.ui-visible .topbar { opacity: 1; pointer-events: auto; }
 .t-match.done .tm-mid { font-family: var(--pixel); font-style: normal; font-size: 10px; color: var(--gold); max-width: 6.5em; line-height: 1.7; }
 .t-extra { color: var(--dim); font-size: 18px; margin: 8px 0 0; }
 
-/* ------------------------------------------------------------------ Bühne (PREVIEW, AKTUELLE RUNDE) */
+/* ------------------------------------------------------------------ Bühne (PREVIEW, ANZEIGEMODUS) */
 
 .stage-view { position: relative; overflow: hidden; background: #000; }
 body.fs .stage-view { position: fixed; inset: 0; z-index: 5; }
@@ -793,7 +813,7 @@ body.fs.ui-visible .stage-tools { opacity: .85; }
   100% { transform: scale(1.04) skewX(-10deg); opacity: 1; }
 }
 
-/* AKTUELLE RUNDE: Überblenden + Zeitbalken */
+/* ANZEIGEMODUS: Überblenden + Zeitbalken */
 .slide { position: absolute; inset: 0; opacity: 0; transition: opacity 1s ease; }
 .slide.in { opacity: 1; }
 .slide-timer { position: absolute; left: 0; bottom: 0; z-index: 7; height: 5px; width: 0; background: linear-gradient(to right, var(--gold), var(--red)); animation: slide-timer linear forwards; }

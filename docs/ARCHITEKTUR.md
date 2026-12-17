@@ -7,7 +7,7 @@ Beach Volley Battle besteht aus drei Teilen, die sich **eine Turnierdatei** teil
 2. **Admin-Tool** (`web/admin.*`) – lädt dieselbe Python-Logik im Browser (Pyodide) und
    bearbeitet damit die Turnierdatei.
 3. **Anzeige** (`web/index.html`, `app.js`, `display.js`) – zeigt den Zustand im
-   Street-Fighter-Look (Punktestand, Turnier, Preview, Aktuelle Runde).
+   Street-Fighter-Look (Punktestand, Turnier, Preview, Anzeigemodus).
 
 Dazu kommt das **Text-UI** (`beachturnier/cli.py`) für den Laptop, ganz ohne Browser.
 

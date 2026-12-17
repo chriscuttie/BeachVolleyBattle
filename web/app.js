@@ -90,7 +90,7 @@ async function boot() {
   }
 }
 
-/** Neue Daten (Admin-Tool hat gespeichert). PREVIEW/AKTUELLE RUNDE lesen S bei jedem Schritt selbst. */
+/** Neue Daten (Admin-Tool hat gespeichert). PREVIEW/ANZEIGEMODUS lesen S bei jedem Schritt selbst. */
 function dataChanged() {
   if ($("#app").hidden) return;
   if (currentView === "scores" || currentView === "tournament") renderDisplay();

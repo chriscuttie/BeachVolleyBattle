@@ -431,7 +431,7 @@ function feldView() {
       ready.length > 1 ? el("button", { class: "btn primary", onclick: () => startProposals(ready.map(([c]) => c)) },
         `▶ Alle ${ready.length} Spiele starten`) : null,
       el("button", { class: "btn", onclick: () => sendToDisplay("preview", "Intro der laufenden Spiele") }, "▶ Intro auf Anzeige"),
-      el("button", { class: "btn", onclick: () => sendToDisplay("live", "Laufende Spiele") }, "Laufende Spiele auf Anzeige"),
+      el("button", { class: "btn", onclick: () => sendToDisplay("live", "Anzeigemodus läuft") }, "Anzeigemodus starten"),
       started && !S.closed ? finaleButton() : null,
       started ? el("button", {
         class: "btn" + (S.closed ? "" : " danger"),
@@ -761,7 +761,7 @@ function runningView(rnd) {
         el("span", { class: "muted" }, `${doneCount(rnd)} von ${rnd.matches.length} Resultaten`)),
       el("div", { class: "actions" },
         el("button", { class: "btn primary", onclick: () => sendToDisplay("preview", "Preview gestartet") }, "▶ Preview auf Anzeige"),
-        el("button", { class: "btn", onclick: () => sendToDisplay("live", "Aktuelle Runde läuft") }, "Aktuelle Runde auf Anzeige"),
+        el("button", { class: "btn", onclick: () => sendToDisplay("live", "Anzeigemodus läuft") }, "Anzeigemodus starten"),
         el("button", { class: "btn danger", onclick: () => cancelRound(rnd) }, "Runde verwerfen")),
       extras.length ? el("p", { class: "extra" }, extras) : null),
     rnd.matches.map((m) => matchBox(m, true)),

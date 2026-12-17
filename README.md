@@ -94,7 +94,7 @@ nichts gespielt wurde:
   - Fehlt jemand beim Aufruf: abwesend setzen (der Vorschlag passt sich an) bzw. ein schon
     gestartetes Spiel streichen.
   - Sofortiges Ende: **Schluss** – laufende Spiele werden fertig gespielt, es kommen keine neuen.
-  - Die Anzeige kündigt jedes neue Spiel in der Ansicht AKTUELLE RUNDE automatisch mit den
+  - Die Anzeige kündigt jedes neue Spiel im ANZEIGEMODUS automatisch mit den
     Fighter-Intros an.
   - Ideal: mindestens 4 × Courts + 2 Spieler (z.B. 10+ auf 2 Courts), sonst wechseln die Teams kaum.
 
@@ -104,17 +104,20 @@ nichts gespielt wurde:
 Im Admin-Tool läuft **derselbe Python-Code** via [Pyodide](https://pyodide.org) direkt im Browser.
 Die Turnierdaten liegen wahlweise nur im Browser oder online (siehe „Speicherort“).
 
-**Anzeige für alle Spielenden** (`https://chriscuttie.github.io/BeachVolleyBattle/` – Menüleiste oben mit Symbolen: Pokal = Punktestand, Turnierbaum = Turnier, Pfeil = Preview, Fernseher = Aktuelle Runde; Knopf VOLLBILD für den Bildschirm am Feldrand;
+**Anzeige für alle Spielenden** (`https://chriscuttie.github.io/BeachVolleyBattle/` – Menüleiste oben mit Symbolen: Pokal = Punktestand, Turnierbaum = Turnier, Pfeil = Preview, Fernseher = Anzeigemodus; Knopf VOLLBILD für den Bildschirm am Feldrand;
 im Vollbild verschwindet die Leiste und kommt bei Mausbewegung/Antippen kurz zurück):
 
 1. **PUNKTESTAND**: Rangliste mit Avataren (Punkte, Partien, Siege-Niederlagen, Sätze, Buchholz), umschaltbar **PLAYER** / **TEAM** (siehe „Team-Wertung“).
 2. **TURNIER**: oben die nächste bzw. laufende Runde, darunter alle gespielten Runden mit Resultaten.
 3. **PREVIEW**: kündigt die eingeteilte Runde an – „ROUND 2“, dann pro Spiel „GAME 1“: leerer
    Bildschirm mit Blitz in der Mitte, Spieler 1 · AND · Spieler 2 · VERSUS · Spieler 3 · AND ·
-   Spieler 4, mit Sounds. Am Ende „FIGHT!“, danach geht es automatisch zu AKTUELLE RUNDE.
-4. **AKTUELLE RUNDE**: läuft im Hintergrund. Zeigt die VS-Bilder aller Partien der Runde im
+   Spieler 4, mit Sounds. Am Ende „FIGHT!“, danach geht es automatisch in den ANZEIGEMODUS.
+4. **ANZEIGEMODUS**: läuft im Hintergrund. Zeigt die VS-Bilder aller Partien der Runde im
    10-Sekunden-Takt (entschiedene Partien mit WIN und Satzresultaten), danach 20 Sekunden den
    Punktestand – und wieder von vorn. Neue Resultate erscheinen beim nächsten Bild automatisch.
+   Im Feld-Modus ein Bild pro Court: ist ein Court frei (Spiel fertig, nächstes noch nicht
+   gestartet), zeigt er das letzte Spiel mit Banner „COURT A FREI · NÄCHSTES SPIEL FOLGT“
+   (nach dem Ausgleich: „FERTIG GESPIELT“). Auch unter TURNIER steht der freie Court so markiert.
 
 **Admin-Tool** – eigene Adresse, nicht von der Anzeige aus verlinkt:
 `https://chriscuttie.github.io/BeachVolleyBattle/admin.html`. Schlicht und funktional:
@@ -146,7 +149,7 @@ im Vollbild verschwindet die Leiste und kommt bei Mausbewegung/Antippen kurz zur
 - Wechsel zu Online: Ist online noch nichts gespeichert, bietet das Admin-Tool an, das aktuelle
   lokale Turnier hochzuladen. Lokale Daten bleiben im Modus Lokal erhalten.
 - Ändert ein zweites Admin-Gerät gleichzeitig etwas, fragt das Admin-Tool, welche Version gilt.
-- „Preview auf Anzeige“ / „Aktuelle Runde auf Anzeige“ steuern die Anzeige, die **im selben
+- „Preview auf Anzeige“ / „Anzeigemodus starten“ steuern die Anzeige, die **im selben
   Browser** offen ist (z.B. Laptop am Fernseher) – in beiden Modi.
 - Einrichtung (einmalig): [supabase/README.md](supabase/README.md).
 
