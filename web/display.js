@@ -176,12 +176,18 @@ function vsFrame(rnd, m, gameNo, total) {
     winner === side ? el("div", { class: "vs-win" }, "WIN") : null);
   return el("div", { class: "vs-frame" + (r ? " decided" : "") },
     el("div", { class: "vs-bolt", "aria-hidden": "true" }),
-    el("div", { class: "vs-head", "data-step": "head" },
-      el("span", {}, rnd.feld ? "BATTLE" : `ROUND ${rnd.number}`),
-      el("span", { class: "vs-game" }, rnd.feld ? `GAME ${m.court}` : `GAME ${gameNo}${total ? `/${total}` : ""}`),
-      el("span", {}, courtText(m))),
+    // Feld-Modus: der Court steht gross oben (dort spielt man), Spielnummer klein daneben
+    rnd.feld
+      ? el("div", { class: "vs-head feld", "data-step": "head" },
+        el("span", { class: "vs-court" }, courtText(m)),
+        el("span", { class: "vs-game" }, `GAME ${m.court}`))
+      : el("div", { class: "vs-head", "data-step": "head" },
+        el("span", {}, `ROUND ${rnd.number}`),
+        el("span", { class: "vs-game" }, `GAME ${gameNo}${total ? `/${total}` : ""}`),
+        el("span", {}, courtText(m))),
     team(m.team_a, "a"),
-    el("div", { class: "vs-center", "data-step": "vs" }, "VS"),
+    // fertiges Spiel: Sätze gross in der Mitte statt "VS"
+    el("div", { class: "vs-center" + (r ? " vs-sets" : ""), "data-step": "vs" }, r ? `${r.sets_a}:${r.sets_b}` : "VS"),
     team(m.team_b, "b"),
     el("div", { class: "vs-foot" + (!r && m.live ? " live-score" : "") }, footText(m)));
 }

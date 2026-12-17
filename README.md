@@ -115,6 +115,8 @@ im Vollbild verschwindet die Leiste und kommt bei Mausbewegung/Antippen kurz zur
 4. **ANZEIGEMODUS**: läuft im Hintergrund. Zeigt die VS-Bilder aller Partien der Runde im
    10-Sekunden-Takt (entschiedene Partien mit WIN und Satzresultaten), danach 20 Sekunden den
    Punktestand – und wieder von vorn. Neue Resultate erscheinen beim nächsten Bild automatisch.
+   Bei fertigen Spielen steht statt VS das Satzresultat (z.B. 2:0) gross in der Mitte,
+   im Feld-Modus der Court gross oben.
    Im Feld-Modus ein Bild pro Court: ist ein Court frei (Spiel fertig, nächstes noch nicht
    gestartet), zeigt er das letzte Spiel dort mit Resultat – auch unter TURNIER.
    Danach im Feld-Modus ein Bild RESULTS mit den letzten fertigen Spielen, dann der Punktestand.

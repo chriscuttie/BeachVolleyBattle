@@ -706,6 +706,16 @@ body.fs.ui-visible .stage-tools { opacity: .85; }
   text-shadow: var(--outline);
 }
 .vs-game { color: var(--gold); }
+.vs-head.feld { align-items: center; flex-wrap: wrap; justify-content: center; max-width: 94%; text-align: center; padding: .35em 1em; border-width: 3px; border-color: var(--gold); }
+.vs-court {
+  font-family: var(--heavy);
+  font-style: italic;
+  font-size: clamp(30px, 8vmin, 100px);
+  line-height: 1.05;
+  color: var(--gold);
+  text-shadow: var(--outline), 0 5px 0 var(--red-dark), 0 0 26px rgba(242, 193, 78, .5);
+}
+.vs-center.vs-sets { font-style: normal; letter-spacing: .02em; }
 .vs-foot {
   position: absolute;
   left: 50%;
@@ -722,7 +732,7 @@ body.fs.ui-visible .stage-tools { opacity: .85; }
 .vs-frame.decided .vs-foot {
   font-family: var(--pixel);
   font-style: normal;
-  font-size: clamp(11px, 2.6vmin, 30px);
+  font-size: clamp(14px, 3.6vmin, 40px);
   color: var(--text);
   background: rgba(0, 0, 0, .8);
   border: 3px solid transparent;
