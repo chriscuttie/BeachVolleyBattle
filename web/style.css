@@ -830,6 +830,8 @@ body.fs.ui-visible .stage-tools { opacity: .85; }
 }
 .live-scores .display-title { font-size: clamp(30px, 7vmin, 90px); }
 .live-scores .brow { font-size: clamp(10px, 1.9vmin, 22px); padding: clamp(3px, .6vmin, 8px) 10px; }
+.live-results .t-grid { margin-top: clamp(10px, 2vmin, 30px); }
+.live-results .t-match { font-size: clamp(12px, 1.9vmin, 22px); }
 .live-scores .board .avatar-sm { width: clamp(24px, 4vmin, 52px); height: clamp(24px, 4vmin, 52px); }
 
 /* Hochformat (Handy): Teams untereinander, Blitz waagrecht */

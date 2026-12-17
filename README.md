@@ -118,6 +118,7 @@ im Vollbild verschwindet die Leiste und kommt bei Mausbewegung/Antippen kurz zur
    Im Feld-Modus ein Bild pro Court: ist ein Court frei (Spiel fertig, nächstes noch nicht
    gestartet), zeigt er das letzte Spiel mit Banner „COURT A FREI · NÄCHSTES SPIEL FOLGT“
    (nach dem Ausgleich: „FERTIG GESPIELT“). Auch unter TURNIER steht der freie Court so markiert.
+   Danach im Feld-Modus ein Bild RESULTS mit den letzten fertigen Spielen, dann der Punktestand.
 
 **Admin-Tool** – eigene Adresse, nicht von der Anzeige aus verlinkt:
 `https://chriscuttie.github.io/BeachVolleyBattle/admin.html`. Schlicht und funktional:

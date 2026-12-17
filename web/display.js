@@ -354,6 +354,11 @@ async function startLive() {
         crossfade(stage, frame, SLIDE_SECONDS);
         index += 1;
         await waitFor(token, SLIDE_SECONDS * 1000);
+      } else if (index !== RESULTS_DONE && isFeld() && !S.error && S.games.some((g) => g.result)) {
+        // Feld-Modus: die letzten Resultate auf einem Bild, danach der Punktestand
+        crossfade(stage, resultsSlide(), RESULTS_SECONDS);
+        index = RESULTS_DONE;
+        await waitFor(token, RESULTS_SECONDS * 1000);
       } else {
         crossfade(stage, scoresSlide(), SCORES_SECONDS);
         index = 0;
@@ -363,6 +368,17 @@ async function startLive() {
   } catch (err) {
     if (err !== CANCEL) throw err;
   }
+}
+
+const RESULTS_DONE = Infinity; // Marke in startLive: Resultat-Bild ist gezeigt
+const RESULTS_SECONDS = 15;
+
+/** Feld-Modus: die neuesten fertigen Spiele (was nicht auf den Bildschirm passt, wird abgeschnitten). */
+function resultsSlide() {
+  const done = S.games.filter((g) => g.result).reverse().slice(0, 9);
+  return el("div", { class: "live-scores live-results" },
+    el("h2", { class: "display-title" }, "RESULTS"),
+    el("div", { class: "t-grid" }, done.map((m) => tournamentMatch(m, m.court))));
 }
 
 function scoresSlide() {
