@@ -112,7 +112,7 @@ function courtText(m) {
 }
 
 /** Feld-Modus: pro Court das laufende Spiel bzw. – wenn der Court frei ist – das zuletzt dort
- *  gespielte, mit Hinweis "frei" ({m, free}). Courts ohne bisheriges Spiel fehlen. */
+ *  gespielte ({m, free}). Courts ohne bisheriges Spiel fehlen. */
 function courtSlots() {
   if (!(S.court_status || []).length) return runningGames().map((m) => ({ court: m.court_name, m, free: false }));
   return S.court_status.map((c) => {
@@ -123,8 +123,6 @@ function courtSlots() {
   }).filter(Boolean);
 }
 
-const freeText = (court) => `${court.toUpperCase()} FREI · ` + (S.no_new_games ? "FERTIG GESPIELT" : "NÄCHSTES SPIEL FOLGT");
-
 /** Feld-Modus: oben die Courts (laufendes Spiel oder "frei"), darunter alle fertigen, neueste zuerst. */
 function feldTournament() {
   const slots = courtSlots();
@@ -134,11 +132,7 @@ function feldTournament() {
   const section = (title, status, cls, cards) => el("section", { class: "t-round" },
     el("div", { class: "t-head" }, el("h3", {}, title), el("span", { class: `t-status ${cls}` }, status)),
     el("div", { class: "t-grid" }, cards));
-  const card = (s) => {
-    const box = tournamentMatch(s.m, s.m.court);
-    if (s.free) box.prepend(el("div", { class: "tm-free" }, freeText(s.court)));
-    return box;
-  };
+  const card = (s) => tournamentMatch(s.m, s.m.court);
   const status = S.no_new_games ? "LETZTE SPIELE" : S.finale && S.finale.active ? "FINAL PHASE"
     : `${running} VON ${slots.length} COURTS`;
   return [
@@ -346,11 +340,6 @@ async function startLive() {
       if (rnd && index < rnd.matches.length) {
         const frame = vsFrame(rnd, rnd.matches[index], index + 1, rnd.matches.length);
         frame.classList.add("full");
-        const slot = slots[index];
-        if (slot && slot.free) {
-          frame.classList.add("court-free");
-          frame.append(el("div", { class: "free-banner" }, freeText(slot.court)));
-        }
         crossfade(stage, frame, SLIDE_SECONDS);
         index += 1;
         await waitFor(token, SLIDE_SECONDS * 1000);

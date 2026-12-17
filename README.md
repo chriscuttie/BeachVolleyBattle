@@ -116,8 +116,7 @@ im Vollbild verschwindet die Leiste und kommt bei Mausbewegung/Antippen kurz zur
    10-Sekunden-Takt (entschiedene Partien mit WIN und Satzresultaten), danach 20 Sekunden den
    Punktestand – und wieder von vorn. Neue Resultate erscheinen beim nächsten Bild automatisch.
    Im Feld-Modus ein Bild pro Court: ist ein Court frei (Spiel fertig, nächstes noch nicht
-   gestartet), zeigt er das letzte Spiel mit Banner „COURT A FREI · NÄCHSTES SPIEL FOLGT“
-   (nach dem Ausgleich: „FERTIG GESPIELT“). Auch unter TURNIER steht der freie Court so markiert.
+   gestartet), zeigt er das letzte Spiel dort mit Resultat – auch unter TURNIER.
    Danach im Feld-Modus ein Bild RESULTS mit den letzten fertigen Spielen, dann der Punktestand.
 
 **Admin-Tool** – eigene Adresse, nicht von der Anzeige aus verlinkt:
