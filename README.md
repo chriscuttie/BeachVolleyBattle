@@ -113,7 +113,8 @@ und aktualisiert sich bei jedem neuen Resultat selbst.
 
 - Rangliste: `https://chriscuttie.github.io/BeachVolleyBattle/?rangliste`
 - Anzeigemodus: `https://chriscuttie.github.io/BeachVolleyBattle/?anzeigemodus`
-  (inkl. Fighter-Intros neuer Spiele im Feld-Modus)
+  (inkl. Fighter-Intros neuer Spiele im Feld-Modus; ohne den Punktestand zwischendurch – der steht ja
+  auf dem Ranglisten-Bildschirm)
 
 
 1. **PUNKTESTAND**: Rangliste mit Avataren (Punkte, Partien, Siege-Niederlagen, Sätze, Buchholz), umschaltbar **PLAYER** / **TEAM** (siehe „Team-Wertung“).

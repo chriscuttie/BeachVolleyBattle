@@ -350,10 +350,14 @@ async function startLive() {
         index += 1;
         await waitFor(token, SLIDE_SECONDS * 1000);
       } else if (index !== RESULTS_DONE && isFeld() && !S.error && S.games.some((g) => g.result)) {
-        // Feld-Modus: die letzten Resultate auf einem Bild, danach der Punktestand
+        // Feld-Modus: die letzten Resultate auf einem Bild, danach der Punktestand (ausser ?anzeigemodus)
         crossfade(stage, resultsSlide(), RESULTS_SECONDS);
         index = RESULTS_DONE;
         await waitFor(token, RESULTS_SECONDS * 1000);
+      } else if (KIOSK && index > 0) {
+        // fester Bildschirm ?anzeigemodus: Punktestand steht auf dem Ranglisten-Bildschirm,
+        // also gleich wieder von vorn (Punktestand nur, wenn sonst nichts zu zeigen ist)
+        index = 0;
       } else {
         crossfade(stage, scoresSlide(), SCORES_SECONDS);
         index = 0;
