@@ -68,13 +68,13 @@ class BridgeTest(unittest.TestCase):
         api("record_result", match_id="R1-C1", result="21:18 18:21 15:12")
         s = self.state()
         self.assertTrue(s["rounds"][0]["finished"])
-        self.assertEqual(s["rounds"][0]["matches"][0]["result"]["points"], [2, 1])
-        self.assertEqual({p["name"]: p["points"] for p in s["players"]}, {"A": 2, "B": 2, "C": 1, "D": 1})
+        self.assertEqual(s["rounds"][0]["matches"][0]["result"]["points"], [1, 0])
+        self.assertEqual({p["name"]: p["points"] for p in s["players"]}, {"A": 1, "B": 1, "C": 0, "D": 0})
         sug = api("suggest", mode="similar")
         self.assertEqual(len(sug["teams"]), 2)
         self.assertTrue(api("start_round", teams=sug["teams"])["ok"])
         s = self.state()
-        self.assertEqual(s["rounds"][1]["matches"][0]["strength_a"] + s["rounds"][1]["matches"][0]["strength_b"], 6)
+        self.assertEqual(s["rounds"][1]["matches"][0]["strength_a"] + s["rounds"][1]["matches"][0]["strength_b"], 2)  # Siege vor der Runde
 
     def test_correct_older_round(self):
         self.start4()

@@ -78,7 +78,6 @@ def state():
         # Feld-Modus: Endphase (Ausgleichen) – {active, done, min, max, games}
         "finale": t.finale_status() if t.mode == "feld" else None,
         "no_new_games": t.mode == "feld" and t.no_new_games,
-        "bye_points": t.bye_points,
         "courts": t.courts,
         # Feld-Modus: alle Spiele in Startreihenfolge, Courts mit laufendem Spiel, Warteschlange
         "games": [dict(_match_json(m, now, {}), running=m.id in open_ids) for m in t.games],

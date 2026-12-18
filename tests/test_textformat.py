@@ -49,7 +49,7 @@ class TextFormatTest(unittest.TestCase):
         rnd = t.rounds[0]
         self.assertEqual([m.court for m in rnd.matches], [1, 2])
         self.assertIsNone(rnd.matches[0].result)  # offen
-        self.assertEqual(pts(t)["David"], 3)
+        self.assertEqual(pts(t)["David"], 1)
         self.assertEqual(pts(t)["Eva"], 0)
 
     def test_hand_edit_changes_standings(self):
@@ -62,8 +62,8 @@ class TextFormatTest(unittest.TestCase):
             save(t, path)
             path.write_text(path.read_text().replace("  21:15 21:15", "  18:21 21:18 12:15"), encoding="utf-8")
             t2 = load(path)
-        self.assertEqual(pts(t2)["A"], 1)
-        self.assertEqual(pts(t2)["C"], 2)
+        self.assertEqual(pts(t2)["A"], 0)
+        self.assertEqual(pts(t2)["C"], 1)
 
     def test_hand_written_next_round_then_program_continues(self):
         t = loads("spieler: \nA\nB\nC\nD\nrunde 1:\ncourt 1: A/B vs C/D 21:18 18:21 15:12\n"
@@ -91,9 +91,12 @@ class TextFormatTest(unittest.TestCase):
         self.assertIn("existiert", str(self.errors("spieler:\nAnna\nanna\n")))
 
     def test_bye_and_pause(self):
-        t = loads("spieler:\nA\nB\nC\nD\nE\nF\nG\nrunde 1:\ncourt 1: A/B vs C/D 21:15 21:15\n"
-                  "freilos: E / F\npause: G\n")
-        self.assertEqual(pts(t), {"A": 3, "B": 3, "E": 2, "F": 2, "G": 2, "C": 0, "D": 0})
+        # Freilos/Pause zählen nicht (weder Sieg noch Spiel); alte Zeile "freilos-punkte" wird ignoriert
+        t = loads("freilos-punkte: 2\nspieler:\nA\nB\nC\nD\nE\nF\nG\nrunde 1:\n"
+                  "court 1: A/B vs C/D 21:15 21:15\nfreilos: E / F\npause: G\n")
+        self.assertEqual(pts(t), {"A": 1, "B": 1, "E": 0, "F": 0, "G": 0, "C": 0, "D": 0})
+        self.assertEqual([s.byes for s in t.standings() if s.name in "EFG"], [1, 1, 1])
+        self.assertNotIn("freilos-punkte", dumps(t))
 
     def test_forbidden_names(self):
         t = Tournament()

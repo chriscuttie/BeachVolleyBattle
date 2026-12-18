@@ -4,7 +4,6 @@ Die Datei ist so aufgebaut, dass man sie im Notfall von Hand lesen, korrigieren
 oder sogar ganz ohne Programm weiterführen kann:
 
     turnier: Sommer-Beachturnier
-    freilos-punkte: 2
     courts: Court A, Court B
 
     spieler:
@@ -22,8 +21,8 @@ oder sogar ganz ohne Programm weiterführen kann:
 - Resultat aus Sicht des ersten Teams: Punkte pro Satz. Satz 1 und 2 bis 21,
   Satz 3 bis 15, immer 2 Punkte Abstand. "-" oder nichts = noch offen.
 - Teams mit "/" oder "+" trennen, Gegner mit "vs".
-- "freilos" = Team ohne Gegner, "pause" = Spieler ohne Team. Beide bekommen die
-  Freilos-Punkte; wer hier nicht steht, bekommt für die Runde nichts.
+- "freilos" = Team ohne Gegner, "pause" = Spieler ohne Team. Beides zählt nicht für
+  die Wertung (Siegquote). "freilos-punkte: N" aus älteren Dateien wird ignoriert.
 - Hinter dem Spielernamen in Klammern optional: m/w (für Mixed-Teams) und/oder
   "abwesend", z.B. "Hugo (m, abwesend)".
 - "courts" listet die vorhandenen Courts. Gibt es weniger Courts als Partien,
@@ -51,7 +50,8 @@ HEADER = """\
 # Resultat aus Sicht des ersten Teams: "21:18 17:21 15:12"; "-" = offen;
 # Zwischenstand einer laufenden Partie: "21:18 läuft" (nur fertige Sätze, zählt noch nicht).
 # Regeln: Satz 1 und 2 bis 21, Satz 3 bis 15, immer 2 Punkte Abstand.
-# freilos = Team ohne Gegner, pause = Spieler ohne Team (beide bekommen die Freilos-Punkte).
+# Wertung: 1 Punkt pro Sieg; Rangliste nach Siegquote, dann Satzquote, Buchholz, Balldifferenz.
+# freilos = Team ohne Gegner, pause = Spieler ohne Team (zählt nicht für die Wertung).
 # Spieler: hinter dem Namen optional (m), (w), (abwesend) oder (m, abwesend) – m/w ergibt Mixed-Teams.
 # courts: vorhandene Courts mit Komma; "spiel 3 (Court A):" = dritte Partie, gespielt auf Court A.
 """
@@ -83,7 +83,6 @@ def dumps(t: Tournament) -> str:
     team = lambda ids: f"{name(ids[0])} / {name(ids[1])}"
 
     out = [HEADER, f"turnier: {t.name}"]
-    out.append(f"freilos-punkte: {t.bye_points}")
     out.append(f"rematch-strafe: {_num(t.rematch_penalty)}")
     out.append(f"partner-strafe: {_num(t.partner_penalty)}")
     if t.mode != "runden":

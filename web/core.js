@@ -51,7 +51,7 @@ function readState() {
 }
 
 /** Zustand ohne Turnier (z.B. online noch nichts gespeichert). */
-const EMPTY_STATE = { name: "Beach Volley Battle", mode: "runden", closed: false, finale: null, no_new_games: false, bye_points: 2, courts: [], games: [], court_status: [], waiting: [], players: [], rounds: [], standings: [], team_standings: [], can_undo: false };
+const EMPTY_STATE = { name: "Beach Volley Battle", mode: "runden", closed: false, finale: null, no_new_games: false, courts: [], games: [], court_status: [], waiting: [], players: [], rounds: [], standings: [], team_standings: [], can_undo: false };
 
 const currentRound = () => (S && S.rounds.length ? S.rounds[S.rounds.length - 1] : null);
 const runningRound = () => { const r = currentRound(); return r && !r.finished ? r : null; };

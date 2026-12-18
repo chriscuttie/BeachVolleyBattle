@@ -42,7 +42,7 @@ class OverrideTest(unittest.TestCase):
         moved = new.matches[1]
         self.assertEqual((moved.result.sets_a, moved.result.sets_b), (0, 2))
         self.assertEqual(moved.result.set_scores, [(10, 21), (12, 21)])
-        self.assertEqual(pts(t, winner), 3)
+        self.assertEqual(pts(t, winner), 1)
 
     def test_losing_result_needs_force(self):
         t, p, rnd = setup8()

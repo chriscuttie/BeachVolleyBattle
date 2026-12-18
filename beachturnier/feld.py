@@ -45,21 +45,22 @@ W_BALANCE = 1.0  # (Teamstärke A - Teamstärke B)²
 W_OPPONENT = 2.0  # pro früherer Begegnung zweier Spieler als Gegner
 W_RANDOM = 8.0  # mode="random": Zufallsanteil (kleiner als Mixed und Team-Wiederholung)
 MAX_CANDIDATES = 14  # C(14, 4) = 1001 Vierergruppen × 3 Aufteilungen – auch im Browser schnell
-PRIOR_POINTS = 1.5  # Stärke = (Punkte + 1.5) / (Spiele + 1): wer wenig gespielt hat, gilt als Mittelfeld
+PRIOR_WINS = 0.5  # Stärke ~ (Siege + 0.5) / (Spiele + 1): wer wenig gespielt hat, gilt als Mittelfeld
+STRENGTH_SCALE = 2.0  # Siegquote 0–1 gestreckt; 2 hält Überzeit und Paarungsqualität wie früher (Simulation)
 
 
 @dataclass
 class Candidate:
     player_id: str
     games: int  # fertige + laufende Spiele
-    points: int  # Punkte aus fertigen Spielen
+    points: int  # Siege aus fertigen Spielen
     finished: int  # fertige Spiele
     last_game: int  # Nummer des zuletzt begonnenen Spiels (0 = noch keins)
     gender: Optional[str]
 
     @property
     def strength(self) -> float:
-        return (self.points + PRIOR_POINTS) / (self.finished + 1)
+        return STRENGTH_SCALE * (self.points + PRIOR_WINS) / (self.finished + 1)
 
 
 def pick_game(

@@ -470,6 +470,7 @@ function feldView() {
         : el("p", { class: "muted small" }, "Alle Wartenden stehen in einem Vorschlag.")));
   }
   parts.push(el("p", { class: "rules" }, "Resultate: Satz 1 und 2 bis 21, Satz 3 bis 15 (nur bei 1:1), immer 2 Punkte Abstand. "
+    + "Wertung: 1 Punkt pro Sieg; Rang nach Schnitt (Siege/Spiele), dann Satzquote, Buchholz, Bälle. "
     + "Erst ein oder zwei Sätze eingetragen = Zwischenstand (der Court bleibt belegt). "
     + "Fehlt jemand: auf „abwesend“ setzen (der Vorschlag passt sich an) bzw. ein laufendes Spiel streichen."));
   return el("div", {}, parts);
@@ -654,7 +655,7 @@ function setupView() {
       el("button", { class: "icon-btn", title: "Team auflösen", onclick: () => dissolveTeam(i) }, "✕")))));
     if (draft.resting.length) {
       card.append(el("div", { class: "unassigned" },
-        el("div", { class: "label" }, `Ohne Team – pausiert diese Runde (+${S.bye_points} Punkte)`),
+        el("div", { class: "label" }, "Ohne Team – pausiert diese Runde (zählt nicht für die Wertung)"),
         el("div", { class: "chips" }, draft.resting.map((id, k) => chip(id, "resting", k, null)))));
     }
     if (draft.teams.length % 2) card.append(el("p", { class: "muted small" }, "Ungerade Anzahl Teams: ein Team bekommt ein Freilos."));
@@ -670,7 +671,7 @@ function setupView() {
 
 function startRound(next) {
   const n = draft.resting.length;
-  if (n > 1 && !confirm(`${n} Spieler ohne Team pausieren diese Runde (+${S.bye_points} Punkte). Trotzdem starten?`)) return;
+  if (n > 1 && !confirm(`${n} Spieler ohne Team pausieren diese Runde (zählt nicht für die Wertung). Trotzdem starten?`)) return;
   const res = act("start_round", { teams: draft.teams }, { quiet: true });
   if (res.ok) {
     draft = null;
@@ -766,6 +767,7 @@ function runningView(rnd) {
       extras.length ? el("p", { class: "extra" }, extras) : null),
     rnd.matches.map((m) => matchBox(m, true)),
     el("p", { class: "rules" }, "Resultate: Satz 1 und 2 bis 21, Satz 3 bis 15 (nur bei 1:1), immer 2 Punkte Abstand. "
+    + "Wertung: 1 Punkt pro Sieg; Rang nach Schnitt (Siege/Spiele), dann Satzquote, Buchholz, Bälle. "
       + "Erst ein oder zwei Sätze eingetragen = Zwischenstand (erscheint auf der Anzeige, zählt noch nicht). "
       + "„tauschen“ bei zwei Teams = Teams tauschen."));
 }
@@ -838,9 +840,9 @@ function matchBox(m, current) {
       }, "Löschen"));
   }
   const live = !r && m.live ? liveInfo(m.live) : null;
-  const points = r ? `Punkte ${r.points[0]} : ${r.points[1]}`
+  const points = r ? `Sätze ${r.sets_a} : ${r.sets_b}`
     : live ? `Zwischenstand ${live.a}:${live.b} Sätze – Partie läuft`
-      : S.mode === "feld" ? "läuft" : current ? `Teampunkte vor der Runde ${m.strength_a} : ${m.strength_b}` : "offen";
+      : S.mode === "feld" ? "läuft" : current ? `Siege der Teams vor der Runde ${m.strength_a} : ${m.strength_b}` : "offen";
   if (S.mode === "feld" && current && !r) {
     foot.append(el("button", { class: "link danger", onclick: () => cancelGame(m) }, "Spiel streichen"));
   }
@@ -1037,13 +1039,13 @@ function renderPlayers() {
   box.replaceChildren(el("table", { class: "players" },
     el("thead", {}, el("tr", {},
       el("th", { class: "hide-sm" }, "Rang"), el("th", {}, "Name"), el("th", {}, "m/w"),
-      el("th", { class: "num" }, feld ? "Pkt/Sp" : "Punkte"),
+      el("th", { class: "num" }, "Schnitt"),
       el("th", { class: "num hide-sm" }, feld ? "Spiele" : "Partien"), el("th", {}, "Status"), el("th", {}, ""))),
     el("tbody", {}, players.map((p) => el("tr", { class: p.active ? "" : "absent" },
       el("td", { class: "hide-sm" }, `${p.rank}.`),
       el("td", { class: "name" }, p.name),
       el("td", {}, genderToggle(p)),
-      el("td", { class: "num" }, feld ? (standings[p.id] ? standings[p.id].points_per_game.toFixed(2) : "–") : String(p.points)),
+      el("td", { class: "num" }, standings[p.id] && standings[p.id].matches ? standings[p.id].points_per_game.toFixed(2) : "–"),
       el("td", { class: "num hide-sm" }, String(feld ? p.games : standings[p.id] ? standings[p.id].matches : 0)),
       el("td", {}, el("button", {
         class: "status-toggle " + (p.active ? "here" : "away"),

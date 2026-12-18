@@ -21,11 +21,12 @@ from typing import Iterable, Sequence
 from .models import Result
 
 # (Sätze A, Sätze B) -> (Punkte A, Punkte B)
+# 1 Punkt pro Sieg, egal wie viele Sätze (Gleichstand entscheidet die Satzquote)
 MATCH_POINTS: dict[tuple[int, int], tuple[int, int]] = {
-    (2, 0): (3, 0),
-    (2, 1): (2, 1),
-    (1, 2): (1, 2),
-    (0, 2): (0, 3),
+    (2, 0): (1, 0),
+    (2, 1): (1, 0),
+    (1, 2): (0, 1),
+    (0, 2): (0, 1),
 }
 SET_TARGETS = (21, 21, 15)  # Siegpunkte pro Satz
 EXAMPLE = "21:18 19:21 15:12"

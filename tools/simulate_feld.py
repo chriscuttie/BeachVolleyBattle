@@ -13,7 +13,7 @@ Ausgabe (Mittel über 20 Durchläufe):
   max_spread  grösster Unterschied (inkl. laufender Spiele) während des Turniers – max. 2
   overtime    Minuten, die das letzte Spiel nach der geplanten Schlusszeit endet
   idle        Court-Minuten in der Endphase, in denen ein Court auf Ausgleich warten musste
-  swiss       Stärke-Streuung (Punkte pro Spiel) innerhalb eines Spiels – kleiner = ausgeglichener
+  swiss       Streuung der wahren Spielstärke innerhalb eines Spiels – kleiner = ausgeglichener
   partner_rep wiederholte Partnerschaften pro Turnier
   meet_max    wie oft sich die zwei häufigsten "Bekannten" im selben Spiel trafen
   same_group  wie oft exakt dieselben vier nochmals zusammen spielten
@@ -67,7 +67,7 @@ def run(N=16, F=2, seed=0, minutes=180, leave=(2, 90), mode="similar", finale_be
         for g in started:
             idle += now - idle_since.pop(g.court_name, now)
             ends[g.court_name] = now + rng.uniform(12, 22)
-            v = [(st[x].points + 1.5) / (st[x].matches + 1) for x in g.team_a + g.team_b]
+            v = [skill[x] for x in g.team_a + g.team_b]  # wahre Spielstärke der vier
             spreads.append(max(v) - min(v))
         if started:
             counts = t.effective_games().values()

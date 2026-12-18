@@ -346,9 +346,9 @@ class FeldTest(unittest.TestCase):
         t.record_result("S2", WIN)
         st = {s.player_id: s for s in t.standings()}
         winner = g1.team_a[0]
-        self.assertEqual((st[winner].points, st[winner].matches, st[winner].points_per_game), (3, 1, 3.0))
+        self.assertEqual((st[winner].points, st[winner].matches, st[winner].points_per_game), (1, 1, 1.0))
         self.assertEqual(st[g1.team_b[0]].points_per_game, 0.0)
-        self.assertEqual(t.standings()[0].points_per_game, 3.0)
+        self.assertEqual(t.standings()[0].points_per_game, 1.0)
         self.assertEqual(st[g1.team_b[0]].byes, 0)  # keine Freilos-Punkte im Feld-Modus
 
     def test_cancel_and_next_game(self):
@@ -487,7 +487,7 @@ class FeldCliTest(unittest.TestCase):
             self.assertIn("Endphase aus", text)
             self.assertNotIn("Fehler", text)
             self.assertIn("Nächstes Spiel:", text)
-            self.assertIn("Pkt/Sp", text)
+            self.assertIn("Schnitt", text)
             self.assertIn("Wartend:", text)
             t = load(path)
             self.assertEqual((t.mode, t.closed, len(t.games)), ("feld", True, 3))

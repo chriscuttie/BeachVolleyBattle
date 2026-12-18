@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from beachturnier import Tournament, TournamentError, load, save
+from beachturnier import Tournament, TournamentError, load, loads, save
 
 
 def make(n_players=8, **kw):
@@ -24,16 +24,16 @@ class TournamentTest(unittest.TestCase):
         t.record_result(m.id, "21:18, 17:21, 15:12")
         s = by_id(t)
         for pid in m.team_a:
-            self.assertEqual((s[pid].points, s[pid].wins, s[pid].ball_diff), (2, 1, 2))
+            self.assertEqual((s[pid].points, s[pid].wins, s[pid].ball_diff), (1, 1, 2))
         for pid in m.team_b:
-            self.assertEqual((s[pid].points, s[pid].losses), (1, 1))
+            self.assertEqual((s[pid].points, s[pid].losses), (0, 1))
 
     def test_correction(self):
         t, p = make(4)
         m = t.start_round([(p[0], p[1]), (p[2], p[3])]).matches[0]
         t.record_result(m.id, [(21, 18), (18, 21), (15, 12)])
         t.record_result(m.id, [(15, 21), (15, 21)])
-        self.assertEqual(by_id(t)[m.team_b[0]].points, 3)
+        self.assertEqual(by_id(t)[m.team_b[0]].points, 1)
 
     def test_round_must_be_finished(self):
         t, p = make(4)
@@ -87,7 +87,7 @@ class TournamentTest(unittest.TestCase):
         self.assertEqual(rnd.resting, [p[6]])
         s = by_id(t)
         for pid in list(rnd.bye_team) + [p[6]]:
-            self.assertEqual((s[pid].points, s[pid].byes), (2, 1))
+            self.assertEqual((s[pid].points, s[pid].matches, s[pid].byes), (0, 0, 1))  # zählt nicht
 
     def test_bye_rotates(self):
         t, p = make(6)
@@ -156,3 +156,43 @@ class TournamentTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RankingOrderTest(unittest.TestCase):
+    """Wertung: Siegquote -> Satzquote -> Buchholz -> Balldifferenz; Freilos zählt nicht."""
+
+    def test_quote_then_sets(self):
+        t = loads("spieler:\nA\nB\nC\nD\nE\nF\nG\nH\nrunde 1:\n"
+                  "court 1: A/B vs C/D 21:15 21:15\n"            # A,B: 2:0-Sieg
+                  "court 2: E/F vs G/H 21:15 15:21 15:10\n")     # E,F: 2:1-Sieg
+        order = [s.name for s in t.standings()]
+        # gleich viele Siege (1 Punkt), A/B vor E/F wegen Satzquote 100 % vor 67 %
+        self.assertEqual(order[:4], ["A", "B", "E", "F"])
+        self.assertEqual({s.name: s.points for s in t.standings()}["E"], 1)
+        # bei den Verlierern: G/H (1:2, 33 %) vor C/D (0:2)
+        self.assertEqual(order[4:6], ["G", "H"])
+
+    def test_bye_does_not_count(self):
+        t = loads("spieler:\nA\nB\nC\nD\nE\nF\nrunde 1:\ncourt 1: A/B vs C/D 21:15 21:15\nfreilos: E/F\n"
+                  "runde 2:\ncourt 1: A/E vs C/F 21:15 21:15\npause: B, D\n")
+        s = {x.name: x for x in t.standings()}
+        # E hat 1 von 1 gewonnen (Freilos zählt nicht) -> gleiche Quote wie A (2 von 2)
+        self.assertEqual((s["E"].points, s["E"].matches, s["E"].points_per_game), (1, 1, 1.0))
+        self.assertEqual(s["A"].points_per_game, 1.0)
+        self.assertEqual((s["B"].matches, s["B"].byes), (1, 1))
+
+    def test_buchholz_then_balls(self):
+        from beachturnier.tournament import Standing
+
+        def st(name, wins, games, sets, bh, balls):
+            x = Standing(rank=0, player_id=name, name=name, active=True, points=wins, matches=games,
+                         sets_won=sets[0], sets_lost=sets[1], balls_won=balls, balls_lost=0)
+            x.points_per_game, x.buchholz_per_game = wins / games, bh
+            return x
+
+        rows = [st("Z", 2, 4, (4, 4), 0.4, 50),   # gleiche Quoten wie Y, schwächere Gegner
+                st("Y", 2, 4, (4, 4), 0.6, 0),
+                st("X", 2, 4, (4, 4), 0.6, 30),   # wie Y, aber bessere Balldifferenz
+                st("W", 2, 4, (5, 4), 0.1, 0),    # bessere Satzquote schlägt Buchholz
+                st("V", 3, 4, (6, 5), 0.0, 0)]    # höchste Siegquote
+        self.assertEqual([x.name for x in sorted(rows, key=Standing.sort_key)], ["V", "W", "X", "Y", "Z"])

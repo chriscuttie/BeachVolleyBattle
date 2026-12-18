@@ -57,27 +57,26 @@ function renderScoresView() {
 function scoresBoard(mode, from = 0) {
   const team = mode === "team";
   const list = team ? S.team_standings : S.standings;
-  const perGame = !team && isFeld(); // Feld-Modus: Rang nach Punkten pro Spiel
   if (!list.length) {
     return el("p", { class: "empty" }, team ? "NOCH KEINE TEAM-RESULTATE" : "NOCH KEINE SPIELER");
   }
   // kleine Spaltenüberschriften
   const head = el("div", { class: "brow brow-head" },
     el("span", {}, "RANG"), el("span", {}, ""), el("span", {}, team ? "TEAM" : "NAME"),
-    el("span", { title: perGame ? "Punkte pro Spiel" : "Punkte" }, perGame ? "SCHNITT" : "PUNKTE"),
+    el("span", { title: "Siege pro Spiel" }, "SCHNITT"),
     el("span", { class: "c-sp", title: "Anzahl Spiele" }, "SPIELE"),
     el("span", { title: "Siege-Niederlagen" }, "S-N"),
     el("span", { title: "Sätze gewonnen:verloren" }, "SÄTZE"),
-    el("span", { class: "c-bh", title: "Buchholz: Stärke der Gegner" }, team ? "" : "BUCHH."));
+    el("span", { class: "c-bh", title: "Buchholz: Ø Schnitt der Gegner" }, team ? "" : "BUCHH."));
   const rows = list.slice(from).map((s) => el("div", { class: `brow rank-${Math.min(s.rank, 4)}` },
     el("span", { class: "b-rank" }, ORDINAL(s.rank)),
     el("span", { class: "b-faces" }, (team ? s.player_ids.map(pname) : [s.name]).map((n) => avatar(n, "avatar-sm"))),
     el("span", { class: "b-name" }, s.name.toUpperCase()),
-    el("span", { class: "b-pts" }, perGame ? s.points_per_game.toFixed(2) : String(s.points).padStart(3, "0")),
+    el("span", { class: "b-pts" }, s.points_per_game.toFixed(2)),
     el("span", { class: "c-sp" }, String(s.matches)),
     el("span", {}, `${s.wins}-${s.losses}`),
     el("span", {}, `${s.sets_won}:${s.sets_lost}`),
-    el("span", { class: "c-bh" }, team ? "" : perGame ? s.buchholz_per_game.toFixed(1) : String(s.buchholz))));
+    el("span", { class: "c-bh" }, team ? "" : s.buchholz_per_game.toFixed(2))));
   return el("div", { class: "board" }, head, rows);
 }
 

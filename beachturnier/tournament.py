@@ -45,7 +45,7 @@ class Standing:
     player_id: str
     name: str
     active: bool
-    points: int = 0
+    points: int = 0  # Siege (1 Punkt pro Sieg)
     matches: int = 0
     wins: int = 0
     losses: int = 0
@@ -53,27 +53,31 @@ class Standing:
     sets_lost: int = 0
     balls_won: int = 0
     balls_lost: int = 0
-    byes: int = 0  # Runden ohne Spiel (Freilos-Team oder pausiert)
-    buchholz: int = 0  # Summe der aktuellen Punkte aller bisherigen Gegner
-    # Feld-Modus: Punkte pro Spiel und Buchholz pro Spiel (Ø Punkte pro Spiel der Gegner)
-    points_per_game: float = 0.0
-    buchholz_per_game: float = 0.0
+    byes: int = 0  # Runden ohne Spiel (Freilos-Team oder pausiert) – zählen nicht
+    buchholz: int = 0  # Summe der Siege aller bisherigen Gegner (nur Info)
+    points_per_game: float = 0.0  # Siegquote = Siege / Spiele ("SCHNITT")
+    buchholz_per_game: float = 0.0  # Ø Siegquote der bisherigen Gegner
 
     @property
     def set_diff(self) -> int:
         return self.sets_won - self.sets_lost
 
     @property
+    def set_ratio(self) -> float:
+        """Satzquote: Anteil gewonnener Sätze."""
+        total = self.sets_won + self.sets_lost
+        return self.sets_won / total if total else 0.0
+
+    @property
     def ball_diff(self) -> int:
         return self.balls_won - self.balls_lost
 
     def sort_key(self) -> tuple:
-        return (-self.points, -self.buchholz, -self.set_diff, -self.ball_diff, self.name.lower())
-
-    def sort_key_per_game(self) -> tuple:
-        """Feld-Modus: nicht alle haben gleich viele Spiele -> Wertung pro Spiel."""
-        return (-round(self.points_per_game, 9), -round(self.buchholz_per_game, 9),
-                -self.set_diff, -self.ball_diff, self.name.lower())
+        """Siegquote -> Satzquote -> Buchholz (Ø Siegquote der Gegner) -> Balldifferenz.
+        Quoten statt Summen: nicht alle haben gleich viele Spiele (Feld-Modus, Freilos,
+        Abwesenheit) – wer aussetzt, wird weder belohnt noch bestraft."""
+        return (-round(self.points_per_game, 9), -round(self.set_ratio, 9),
+                -round(self.buchholz_per_game, 9), -self.ball_diff, self.name.lower())
 
     def to_dict(self) -> dict:
         return {
@@ -88,6 +92,7 @@ class Standing:
             "sets_won": self.sets_won,
             "sets_lost": self.sets_lost,
             "set_diff": self.set_diff,
+            "set_ratio": round(self.set_ratio, 3),
             "balls_won": self.balls_won,
             "balls_lost": self.balls_lost,
             "ball_diff": self.ball_diff,
@@ -101,7 +106,7 @@ class Standing:
 @dataclass
 class TeamStanding:
     """Wertung einer Team-Kombination: nur Partien, die genau diese zwei Spieler
-    zusammen gespielt haben (ohne Freilos-/Pausenpunkte)."""
+    zusammen gespielt haben. Wie bei den Spielern: Siegquote -> Satzquote -> Balldifferenz."""
 
     rank: int
     player_ids: TeamIds
@@ -123,8 +128,18 @@ class TeamStanding:
     def ball_diff(self) -> int:
         return self.balls_won - self.balls_lost
 
+    @property
+    def points_per_game(self) -> float:
+        return self.points / self.matches if self.matches else 0.0
+
+    @property
+    def set_ratio(self) -> float:
+        total = self.sets_won + self.sets_lost
+        return self.sets_won / total if total else 0.0
+
     def sort_key(self) -> tuple:
-        return (-self.points, -self.set_diff, -self.ball_diff, self.matches, self.name.lower())
+        return (-round(self.points_per_game, 9), -round(self.set_ratio, 9), -self.ball_diff,
+                -self.matches, self.name.lower())
 
     def to_dict(self) -> dict:
         return {
@@ -132,6 +147,8 @@ class TeamStanding:
             "player_ids": list(self.player_ids),
             "name": self.name,
             "points": self.points,
+            "points_per_game": round(self.points_per_game, 3),
+            "set_ratio": round(self.set_ratio, 3),
             "matches": self.matches,
             "wins": self.wins,
             "losses": self.losses,
@@ -166,7 +183,7 @@ class Tournament:
         game_tolerance: int = 2,
     ):
         """
-        bye_points: Punkte für Spieler, die eine Runde aussetzen müssen
+        bye_points: veraltet (Freilos zählt nicht mehr), nur noch für alte Dateien akzeptiert
             (Freilos-Team bei ungerader Teamzahl oder aktiver Spieler ohne Team).
         rematch_penalty: Strafkosten pro früherer Begegnung zweier Spieler als
             Gegner. Zum Vergleich: Punktdifferenz d zwischen zwei Teams kostet d².
@@ -341,12 +358,20 @@ class Tournament:
         standings = {s.player_id: s for s in self.standings()}
         history = self._history()
 
+        # Teamstärke für die Paarung: Siegquoten auf der Skala "Punkte nach N Runden"
+        # (0–3 pro Runde wie früher), damit Abstände und Strafen im gleichen Verhältnis bleiben.
+        # Wer noch nie gespielt hat, zählt als Mittelfeld (0.5).
+        scale = 3 * sum(1 for r in self.rounds if r.finished)
+
+        def quote(s: Standing) -> float:
+            return (s.points + 0.5) / (s.matches + 1)
+
         def strength(team: TeamIds) -> tuple:
             a, b = standings[team[0]], standings[team[1]]
             return (
-                a.points + b.points,
-                a.buchholz + b.buchholz,
-                a.set_diff + b.set_diff,
+                scale * (quote(a) + quote(b)) if scale else 0.0,
+                a.set_ratio + b.set_ratio,
+                a.buchholz_per_game + b.buchholz_per_game,
                 a.ball_diff + b.ball_diff,
             )
 
@@ -719,9 +744,8 @@ class Tournament:
     def standings(self, before_round: Optional[int] = None) -> list[Standing]:
         """Rangliste. before_round=N: Stand vor Runde N (nur Runden 1..N-1).
 
-        Runden-Modus: Punkte -> Buchholz -> Satzdifferenz -> Balldifferenz.
-        Feld-Modus: Punkte pro Spiel -> Buchholz pro Spiel -> Satz- -> Balldifferenz
-        (nicht alle haben gleich viele Spiele).
+        Beide Modi: Siegquote -> Satzquote -> Buchholz (Ø Siegquote der Gegner) ->
+        Balldifferenz. Freilos/Pause zählen nicht (weder Sieg noch Spiel).
         """
         rounds = self.rounds if before_round is None else self.rounds[: max(before_round - 1, 0)]
         stats = {
@@ -753,7 +777,6 @@ class Tournament:
             for pid in rnd.sitting_out:
                 if pid in stats:
                     stats[pid].byes += 1
-                    stats[pid].points += self.bye_points
             for m in rnd.matches:
                 if m.result:
                     add_match(m)
@@ -768,7 +791,7 @@ class Tournament:
             known = [stats[o].points_per_game for o in opps if o in stats]
             stats[pid].buchholz_per_game = sum(known) / len(known) if known else 0.0
 
-        key = Standing.sort_key_per_game if self.mode == "feld" else Standing.sort_key
+        key = Standing.sort_key
         ordered = sorted(stats.values(), key=key)
         for i, s in enumerate(ordered):
             # Gleicher Rang bei komplett identischen Wertungen
@@ -871,7 +894,6 @@ class Tournament:
             "version": 1,
             "name": self.name,
             "settings": {
-                "bye_points": self.bye_points,
                 "rematch_penalty": self.rematch_penalty,
                 "partner_penalty": self.partner_penalty,
                 "game_tolerance": self.game_tolerance,

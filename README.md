@@ -2,13 +2,15 @@
 
 Backend (reines Python ≥ 3.10, keine Abhängigkeiten) für ein Beachvolleyball-Turnier:
 
-- **Punkte pro Spieler**: Sieg 2:0 = 3, Sieg 2:1 = 2, Niederlage 1:2 = 1, Niederlage 0:2 = 0 (Sätze).
+- **Wertung**: 1 Punkt pro Sieg, egal ob 2:0 oder 2:1. Rangliste nach **Schnitt** (Siege ÷ Spiele),
+  bei Gleichstand **Satzquote** (Anteil gewonnener Sätze), dann **Buchholz** (Ø Schnitt der
+  bisherigen Gegner), zuletzt **Balldifferenz**. Gilt für beide Modi.
 - **Resultate immer mit Punkten pro Satz**, geprüft nach Beachvolleyball-Regeln: Satz 1 und 2 bis 21,
   Satz 3 (nur bei 1:1) bis 15, immer 2 Punkte Abstand (z.B. 21:19, 22:20, 15:13).
-  Beide Spieler eines Teams bekommen die Punkte des Teams.
+  Beide Spieler eines Teams bekommen den Sieg bzw. die Niederlage des Teams.
 - **Teams wechseln jede Runde** und werden vom Turnierleiter festgelegt
   (optional mit Vorschlag vom System).
-- **Paarung nach Schweizer System**: Teamstärke = Summe der Spielerpunkte.
+- **Paarung nach Schweizer System**: Teamstärke = Summe der Schnitte der beiden Spieler.
   Starke Teams spielen gegen starke, schwache gegen schwache. Court 1 = stärkste Partie.
 - **Beliebig viele Runden**: Es gibt kein festes Ende, man startet einfach die nächste Runde.
 
@@ -31,7 +33,7 @@ Ohne Dateinamen wird `turnier.txt` verwendet. Gibt es die Datei noch nicht, wird
 === Runde 1 ===
 Court 1:  Anna / Carla ( 0)  vs  Anna Lena / Ben ( 0)   offen
 Court 2:  David / Gina ( 0)  vs  Eva / Felix     ( 0)   offen
-Pause:    Hugo  (+2 Punkte)
+Pause:    Hugo  (zählt nicht)
 > res 1 21:18 17:21 15:12            # Punkte pro Satz, z.B. auch res 1 21:15 21:19
 > res 2 0:2
 > tabelle                            # -> Screenshot in den Chat
@@ -54,7 +56,7 @@ Pro Turnier wählbar (Admin-Tool › Spieler › Turniermodus, Text-UI `modus fe
 nichts gespielt wurde:
 
 - **Runden** – klassisches Schweizer System: Teams für eine Runde einteilen, alle Partien
-  spielen, dann die nächste Runde. Freilos/Pause bekommen Ausgleichspunkte.
+  spielen, dann die nächste Runde. Freilos/Pause zählen nicht (weder Sieg noch Spiel).
 - **Feld** – keine Runden, **kein Leerlauf**: Sobald auf einem Court ein Endresultat
   eingetragen ist, zeigt das Admin-Tool für diesen Court den Vorschlag fürs nächste Spiel –
   wählbar nach **Spielstärke** oder **Zufall**. Sind mehrere Courts frei, werden ihre Spiele
@@ -73,7 +75,7 @@ nichts gespielt wurde:
     (ein wiederholtes Team wiegt aber noch schwerer).
   - **Fairness**: Wer weniger gespielt hat (bei Gleichstand: wer am längsten wartet), kommt
     bevorzugt dran – meist liegen die Spielzahlen nur 0–1 auseinander.
-  - Nur bei **Spielstärke**: **Schweizer System** – ähnlich starke Spieler (Punkte pro Spiel)
+  - Nur bei **Spielstärke**: **Schweizer System** – ähnlich starke Spieler (Schnitt)
     auf einem Court, ausgeglichene Teams: starke Teams spielen gegen starke. Bei **Zufall**
     entscheidet hier das Los.
   - Zuletzt: möglichst keine wiederholten Gegner.
@@ -87,8 +89,8 @@ nichts gespielt wurde:
   - Simulation (16 bzw. 14 Spieler, 2 Courts, 3 Stunden, Endphase 15 min vor Schluss): kein
     Team zweimal, keine Teams ohne Mixed, am Schluss höchstens 1 Spiel Unterschied, das
     letzte Spiel endet im Schnitt ~1 min nach Schluss (`tools/simulate_feld.py`).
-  - **Rangliste nach Punkten pro Spiel** (dann Buchholz pro Spiel, Satz-, Balldifferenz) –
-    nicht alle haben gleich viele Spiele. Keine Freilos-Punkte.
+  - Rangliste wie im Runden-Modus nach **Schnitt** (Siege ÷ Spiele) – nicht alle haben gleich
+    viele Spiele.
   - Wer geht: auf „abwesend“ setzen (wird nicht mehr eingeteilt, Rang bleibt). Wer später
     kommt, bekommt Vorrang, muss aber nicht pausenlos durchspielen.
   - Fehlt jemand beim Aufruf: abwesend setzen (der Vorschlag passt sich an) bzw. ein schon
@@ -119,7 +121,7 @@ und aktualisiert sich bei jedem neuen Resultat selbst.
   stehen ja auf dem Ranglisten-Bildschirm)
 
 
-1. **PUNKTESTAND**: Rangliste mit Avataren (Punkte, Partien, Siege-Niederlagen, Sätze, Buchholz), umschaltbar **PLAYER** / **TEAM** (siehe „Team-Wertung“).
+1. **PUNKTESTAND**: Rangliste mit Avataren (Schnitt, Spiele, Siege-Niederlagen, Sätze, Buchholz), umschaltbar **PLAYER** / **TEAM** (siehe „Team-Wertung“).
 2. **TURNIER**: oben die nächste bzw. laufende Runde, darunter alle gespielten Runden mit Resultaten.
 3. **PREVIEW**: kündigt die eingeteilte Runde an – „ROUND 2“, dann pro Spiel „GAME 1“: leerer
    Bildschirm mit Blitz in der Mitte, Spieler 1 · AND · Spieler 2 · VERSUS · Spieler 3 · AND ·
@@ -222,7 +224,6 @@ weitergeführt werden (Stift-und-Papier-tauglich).
 
 ```
 turnier: Sommer-Beachturnier
-freilos-punkte: 2
 courts: Court A, Court B
 
 spieler:
@@ -243,7 +244,8 @@ runde 1:
   Zwischenstand einer laufenden Partie: `21:18 läuft` (nur fertige Sätze; zählt noch nicht).
   Auch Handeinträge werden nach den Beachvolleyball-Regeln geprüft (Fehler mit Zeilennummer).
 - Teams mit `/` oder `+`, Gegner mit `vs`. Spieler unter `spieler:` einzeln oder mit Komma.
-- `freilos` = Team ohne Gegner, `pause` = Spieler ohne Team; beide bekommen die Freilos-Punkte.
+- `freilos` = Team ohne Gegner, `pause` = Spieler ohne Team; beides zählt nicht für die Wertung.
+  Die Zeile `freilos-punkte: N` aus älteren Dateien wird ignoriert.
   Wer in einer Runde nirgends steht, bekommt für diese Runde nichts.
 - Sobald das Programm eine Runde paart, steht sie mit `-` (offen) in der Datei. Die Paarungen
   dürfen dort direkt geändert werden (Teams, Gegner, Courts, `freilos`, `pause`); das Programm
@@ -268,8 +270,7 @@ speichert danach. So gehen Handkorrekturen nicht verloren, auch wenn das Program
 
 **Team-Wertung** (PUNKTESTAND › TEAM, im Text-UI `tabelle teams`): nur Team-Kombinationen, die
 wirklich zusammen gespielt haben, und nur die Partien, die sie zusammen gespielt haben
-(ohne Freilos-/Pausenpunkte). Reihenfolge: Punkte → Satzdifferenz → Ballpunktdifferenz →
-weniger Spiele. Teams, die öfter zusammen gespielt haben, sammeln entsprechend mehr Punkte.
+Reihenfolge: Schnitt (Siege ÷ Spiele) → Satzquote → Balldifferenz → mehr gemeinsame Spiele.
 
 **Mixed-Teams**: Ist bei den Spielern m/w erfasst (Admin-Tool › Spieler, Text-UI
 `geschlecht Anna w`, oder in der Datei `Anna (w)`), bilden die automatischen Team-Vorschläge
@@ -289,11 +290,14 @@ Court hat zwei Partien nacheinander. Die Reihenfolge auf einem Court folgt der S
 eine offene Partie per Auswahl auf einen anderen Court legen (Text-UI `court 3 B`). Wird ein
 Court aus der Liste entfernt, werden nur dessen offene Partien neu verteilt.
 
-**Rangliste** (in dieser Reihenfolge): Punkte → Buchholz (Summe der aktuellen Punkte
-aller bisherigen Gegner) → Satzdifferenz → Ballpunktdifferenz.
+**Rangliste** (in dieser Reihenfolge, beide Modi): Schnitt (Siege ÷ Spiele) → Satzquote
+(gewonnene ÷ alle Sätze) → Buchholz (Ø Schnitt aller bisherigen Gegner) → Balldifferenz.
+Quoten statt Summen: Wer aussetzt (Freilos, Pause, abwesend), wird weder belohnt noch bestraft.
 
 **Paarung**: Gesucht wird die Paarung mit den geringsten Gesamtkosten, wobei pro Partie gilt:
-`Kosten = (Punktdifferenz der Teams)² + rematch_penalty × frühere Begegnungen als Gegner`,
+`Kosten = (Stärkedifferenz der Teams)² + rematch_penalty × frühere Begegnungen als Gegner`,
+wobei Teamstärke = Summe der Schnitte × 3 × gespielte Runden (gleiche Grössenordnung wie früher
+die Punkte; wer noch nie gespielt hat, zählt als Mittelfeld),
 dazu eine sehr hohe Strafe für eine identische Partie (dieselben zwei Teams wie früher) und
 eine hohe für Männerteam gegen Frauenteam (wiegt mehr als die Punktnähe).
 „Frühere Begegnungen“ zählt auf Spielerebene: Haben A und X schon gegeneinander gespielt,
@@ -305,9 +309,9 @@ Bei Gleichstand (z.B. in Runde 1) wird die Reihenfolge der eingegebenen Teams ve
 - Ungerade Anzahl Teams → ein Team bekommt ein Freilos (das Team, das bisher am wenigsten
   ausgesetzt hat; bei Gleichstand das schwächste).
 - Aktive Spieler, die in keinem Team eingeteilt sind, setzen ebenfalls aus.
-- Beide Fälle geben `bye_points` Punkte (Standard: 2, einstellbar, z.B. 0 oder 3).
+- Beide Fälle zählen nicht für die Wertung (weder Sieg noch Spiel, Schnitt bleibt gleich).
 - Abwesende Spieler mit `t.set_active(pid, False)` deaktivieren – sie bekommen nichts.
-  Spät ankommende Spieler können jederzeit mit `add_player` dazukommen (Start mit 0 Punkten).
+  Spät ankommende Spieler können jederzeit mit `add_player` dazukommen.
 
 **Team-Vorschlag** `t.suggest_teams(mode="similar" | "balanced")`:
 `similar` = ähnliche Ränge zusammen (1+2, 3+4, …), `balanced` = stark mit schwach (1+n, …).

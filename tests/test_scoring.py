@@ -6,10 +6,11 @@ from beachturnier.scoring import ScoringError, match_points, parse_result, resul
 
 class ScoringTest(unittest.TestCase):
     def test_points(self):
-        self.assertEqual(match_points(Result(2, 0)), (3, 0))
-        self.assertEqual(match_points(Result(2, 1)), (2, 1))
-        self.assertEqual(match_points(Result(1, 2)), (1, 2))
-        self.assertEqual(match_points(Result(0, 2)), (0, 3))
+        # 1 Punkt pro Sieg, egal wie viele Sätze
+        self.assertEqual(match_points(Result(2, 0)), (1, 0))
+        self.assertEqual(match_points(Result(2, 1)), (1, 0))
+        self.assertEqual(match_points(Result(1, 2)), (0, 1))
+        self.assertEqual(match_points(Result(0, 2)), (0, 1))
 
     def test_parse_set_scores(self):
         r = parse_result("21:18, 17:21, 15:12")

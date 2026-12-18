@@ -46,7 +46,7 @@ class CliTest(unittest.TestCase):
         out = self.run_cmd("tabelle")
         self.assertIn("Rangliste nach Runde 1", out)
         self.assertNotIn("Anna Lena", out)  # abwesend und nie gespielt
-        self.assertEqual(sum(s.points for s in self.t().standings()), 2 * (2 + 1) + 2 * (0 + 3))
+        self.assertEqual(sum(s.points for s in self.t().standings()), 2 * (1 + 0) + 2 * (0 + 1))  # 1 Punkt pro Sieg
 
     def test_team_table(self):
         self.start()
@@ -167,7 +167,7 @@ class CliTest(unittest.TestCase):
         self.assertIn("Anna / Hugo", out)
         self.run_cmd("res 1 21:15 21:15")
         points = {s.name: s.points for s in self.t().standings()}
-        self.assertEqual((points["Anna"], points["Hugo"], points["Ben"]), (3, 3, 0))
+        self.assertEqual((points["Anna"], points["Hugo"], points["Ben"]), (1, 1, 0))
 
     def test_warning_for_unassigned_player(self):
         self.start()

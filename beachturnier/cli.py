@@ -354,8 +354,7 @@ class Shell(cmd.Cmd):
         a, b = _team_name(t, match.team_a), _team_name(t, match.team_b)
         winner, loser = (a, b) if r.sets_a > r.sets_b else (b, a)
         sets = f"{max(r.sets_a, r.sets_b)}:{min(r.sets_a, r.sets_b)}"
-        self.out(f"{match.id}: {winner} gewinnt {sets} gegen {loser}   "
-                 f"(+{max(points)} / +{min(points)} Punkte)")
+        self.out(f"{match.id}: {winner} gewinnt {sets} gegen {loser}   (+{max(points)} Punkt)")
         if t.mode == "feld":
             # Text-UI: freie Courts bekommen gleich das nächste Spiel (ändern: streichen + weiter)
             if t.closed:
@@ -408,25 +407,16 @@ class Shell(cmd.Cmd):
         standings = [s for s in t.standings() if s.active or s.matches or s.byes]
         w = max([len(s.name) for s in standings] + [4])
         self.out(f"{t.name} – {title}", "")
-        if t.mode == "feld":
-            self.out(f" Rg  {'Name':<{w}}  Pkt/Sp  Pkt  Sp   S  N  Sätze  Bälle  Buchh/Sp")
-            for s in standings:
-                name = s.name + ("*" if not s.active else "")
-                self.out(
-                    f"{s.rank:>3}. {name:<{w}}  {s.points_per_game:>6.2f}  {s.points:>3}  {s.matches:>2}"
-                    f"  {s.wins:>2} {s.losses:>2}  {s.set_diff:>+5}  {s.ball_diff:>+5}  {s.buchholz_per_game:>8.2f}"
-                )
-            self.out("", "Pkt/Sp=Punkte pro Spiel (zählt für den Rang) Buchh/Sp=Ø Punkte pro Spiel der Gegner"
-                     + ("  *=abwesend" if any(not s.active for s in standings) else ""))
-            return
-        self.out(f" Rg  {'Name':<{w}}  Pkt  Sp   S  N  FL  Sätze  Bälle  Buchh")
+        self.out(f" Rg  {'Name':<{w}}  Schnitt  Siege  Sp   N  FL  Sätze  Satz%  Bälle  Buchh")
         for s in standings:
             name = s.name + ("*" if not s.active else "")
             self.out(
-                f"{s.rank:>3}. {name:<{w}}  {s.points:>3}  {s.matches:>2}  {s.wins:>2} {s.losses:>2}"
-                f"  {s.byes:>2}  {s.set_diff:>+5}  {s.ball_diff:>+5}  {s.buchholz:>5}"
+                f"{s.rank:>3}. {name:<{w}}  {s.points_per_game:>7.2f}  {s.points:>5}  {s.matches:>2}  {s.losses:>2}"
+                f"  {s.byes:>2}  {s.sets_won:>2}:{s.sets_lost:<2}  {100 * s.set_ratio:>4.0f}%  {s.ball_diff:>+5}"
+                f"  {s.buchholz_per_game:>5.2f}"
             )
-        self.out("", "Sp=Spiele S/N=Siege/Niederlagen FL=Freilos/Pause Buchh=Punkte der Gegner"
+        self.out("", "Rang: Schnitt (Siege/Spiele) -> Satzquote -> Buchholz (Ø Schnitt der Gegner) -> Bälle."
+                 "  N=Niederlagen FL=Freilos/Pause (zählt nicht)"
                  + ("  *=abwesend" if any(not s.active for s in standings) else ""))
 
     def _team_table(self, t: Tournament, title: str) -> None:
@@ -436,11 +426,11 @@ class Shell(cmd.Cmd):
             self.out("Noch keine Team-Resultate.")
             return
         w = max(len(ts.name) for ts in teams)
-        self.out(f" Rg  {'Team':<{w}}  Pkt  Sp   S  N  Sätze  Bälle")
+        self.out(f" Rg  {'Team':<{w}}  Schnitt  Sp   S  N  Sätze  Satz%  Bälle")
         for ts in teams:
             self.out(
-                f"{ts.rank:>3}. {ts.name:<{w}}  {ts.points:>3}  {ts.matches:>2}  {ts.wins:>2} {ts.losses:>2}"
-                f"  {ts.set_diff:>+5}  {ts.ball_diff:>+5}"
+                f"{ts.rank:>3}. {ts.name:<{w}}  {ts.points_per_game:>7.2f}  {ts.matches:>2}  {ts.wins:>2} {ts.losses:>2}"
+                f"  {ts.sets_won:>2}:{ts.sets_lost:<2}  {100 * ts.set_ratio:>4.0f}%  {ts.ball_diff:>+5}"
             )
         self.out("", "Nur Partien, die genau diese zwei Spieler zusammen gespielt haben (ohne Freilos/Pause).")
 
@@ -567,11 +557,11 @@ class Shell(cmd.Cmd):
                 f"{b:<{wb}} ({strength(m.team_b):>2})   {result}"
             )
         if rnd.bye_team:
-            self.out(f"Freilos:  {_team_name(t, rnd.bye_team)}  (+{t.bye_points} Punkte)")
+            self.out(f"Freilos:  {_team_name(t, rnd.bye_team)}  (zählt nicht)")
         if rnd.resting:
             names = ", ".join(t.players[p].name for p in rnd.resting)
-            self.out(f"Pause:    {names}  (+{t.bye_points} Punkte)")
-        self.out("(Zahl in Klammern = Teampunkte vor der Runde)")
+            self.out(f"Pause:    {names}  (zählt nicht)")
+        self.out("(Zahl in Klammern = Siege des Teams vor der Runde)")
         if rnd is t.current_round:
             in_round = set(rnd.sitting_out) | {p for m in rnd.matches for p in m.team_a + m.team_b}
             missing = [p.name for p in t.active_players() if p.id not in in_round]

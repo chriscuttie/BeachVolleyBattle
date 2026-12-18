@@ -74,7 +74,7 @@ werden alle 5 s erneut gesendet (`persist` in `admin.js`).
 | Datei | Inhalt |
 |---|---|
 | `beachturnier/models.py` | Datenklassen Player (inkl. m/w), Match, Result, Round |
-| `beachturnier/scoring.py` | Ergebnis-Validierung, Text-Parser, Punktetabelle |
+| `beachturnier/scoring.py` | Ergebnis-Validierung, Text-Parser, Punkte (1 pro Sieg) |
 | `beachturnier/pairing.py` | Minimum-Cost-Matching (exakt + Näherung), Pausen-Auswahl |
 | `beachturnier/tournament.py` | `Tournament`: zentrale API (Runden, Feld-Modus, Resultate, Ranglisten, Team-Vorschläge) |
 | `beachturnier/feld.py` | Feld-Modus: wer spielt als Nächstes auf dem freien Court (keine Partie zweimal, Fairness, kein Team zweimal, Mixed, Stärke) |
@@ -148,7 +148,7 @@ t.cancel_game("S3"); t.next_game("Court A")   # next_game = suggest_game + start
 t.finale_status()                        # {active, done, min, max, games}: Ausgleich nötig?
 t.set_finale(True)                       # Endphase: nur noch Ausgleichsspiele, dann Schluss
 t.set_closed(True)                       # Schluss: keine neuen Spiele mehr
-t.standings()                            # Rang nach Punkten pro Spiel (points_per_game)
+t.standings()                            # Rang nach Schnitt = Siege/Spiele (points_per_game)
 ```
 
 Die Auswahl der vier Spieler steht in `beachturnier/feld.py` (Kostenfunktion mit Gewichten);

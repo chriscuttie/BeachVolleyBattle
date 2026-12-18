@@ -28,17 +28,17 @@ class TeamStandingsTest(unittest.TestCase):
         t.record_result(m.id, "21:15 21:15" if set(m.team_a) == set(self.team("Anna", "Carla")) else "15:21 15:21")
 
         teams = self.by_name()
-        self.assertEqual(teams["Anna / Ben"].points, 2)
+        self.assertEqual(teams["Anna / Ben"].points, 1)
         self.assertEqual(teams["Anna / Ben"].matches, 1)
         self.assertEqual((teams["Anna / Ben"].sets_won, teams["Anna / Ben"].sets_lost), (2, 1))
         self.assertEqual(teams["Anna / Ben"].ball_diff, 2)
-        self.assertEqual(teams["Carla / David"].points, 1)
-        self.assertEqual(teams["Anna / Carla"].points, 3)
+        self.assertEqual(teams["Carla / David"].points, 0)
+        self.assertEqual(teams["Anna / Carla"].points, 1)
         # Freilos zählt nicht: Eva/Felix hat nie zusammen gespielt
         self.assertNotIn("Eva / Felix", teams)
-        # Anna hat als Spielerin 2 + 3 Punkte, die Teams getrennt
+        # Anna hat als Spielerin 2 Siege, die Teams getrennt; Anna/Carla (2:0) vor Anna/Ben (2:1)
         anna = next(s for s in t.standings() if s.name == "Anna")
-        self.assertEqual(anna.points, 5)
+        self.assertEqual(anna.points, 2)
         self.assertEqual(t.team_standings()[0].name, "Anna / Carla")
 
     def test_same_team_accumulates_regardless_of_order(self):
@@ -48,7 +48,7 @@ class TeamStandingsTest(unittest.TestCase):
             anna_ben_is_a = set(r.matches[0].team_a) == set(self.team("Anna", "Ben"))
             t.record_result(r.matches[0].id, "21:15 21:15" if anna_ben_is_a else "15:21 15:21")
         teams = self.by_name()
-        self.assertEqual((teams["Anna / Ben"].points, teams["Anna / Ben"].matches), (6, 2))
+        self.assertEqual((teams["Anna / Ben"].points, teams["Anna / Ben"].matches), (2, 2))
         self.assertEqual(teams["Anna / Ben"].rank, 1)
         self.assertEqual(teams["Carla / David"].rank, 2)
 
