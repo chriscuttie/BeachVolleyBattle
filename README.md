@@ -90,7 +90,9 @@ nichts gespielt wurde:
   - **Rangliste nach Punkten pro Spiel** (dann Buchholz pro Spiel, Satz-, Balldifferenz) –
     nicht alle haben gleich viele Spiele. Keine Freilos-Punkte.
   - Wer geht: auf „abwesend“ setzen (wird nicht mehr eingeteilt, Rang bleibt). Wer später
-    kommt, bekommt Vorrang, muss aber nicht pausenlos durchspielen.
+    kommt oder zurückkommt, steht vorne in der Warteschlange, **verpasste Spiele werden aber
+    nicht nachgeholt** – auch nicht in der Endphase (Ausgleich nur unter den übrigen). In der
+    Datei steht das als „(verpasst 3)“ hinter dem Namen.
   - Fehlt jemand beim Aufruf: abwesend setzen (der Vorschlag passt sich an) bzw. ein schon
     gestartetes Spiel streichen.
   - Sofortiges Ende: **Schluss** – laufende Spiele werden fertig gespielt, es kommen keine neuen.

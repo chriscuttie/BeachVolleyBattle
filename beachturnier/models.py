@@ -14,13 +14,18 @@ class Player:
     name: str
     active: bool = True  # inaktive Spieler (abwesend) werden nicht als "pausierend" gewertet
     gender: Optional[str] = None  # "m", "w" oder None (unbekannt) – für Mixed-Teams
+    # Feld-Modus: Spiele, die er verpasst hat (später gekommen / abwesend gewesen). Zählen für die
+    # Fairness wie gespielt, damit nichts nachgeholt wird; Rangliste ist ohnehin pro Spiel.
+    missed: int = 0
 
     def to_dict(self) -> dict:
-        return {"id": self.id, "name": self.name, "active": self.active, "gender": self.gender}
+        return {"id": self.id, "name": self.name, "active": self.active, "gender": self.gender,
+                "missed": self.missed}
 
     @classmethod
     def from_dict(cls, d: dict) -> "Player":
-        return cls(id=d["id"], name=d["name"], active=d.get("active", True), gender=d.get("gender"))
+        return cls(id=d["id"], name=d["name"], active=d.get("active", True), gender=d.get("gender"),
+                   missed=d.get("missed", 0))
 
 
 @dataclass
