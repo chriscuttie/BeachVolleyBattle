@@ -18,7 +18,7 @@ function markGamesSeen() {
 
 /** Neue laufende Spiele? Dann (nur in der Live-Ansicht) ihre Vorstellung abspielen. */
 function announceNewGames() {
-  if (!isFeld() || currentView !== "live") return false;
+  if (!isFeld() || currentView !== "live" || KIOSK === "rangliste") return false;
   const fresh = runningGames().filter((g) => !introSeen.has(g.id));
   if (!fresh.length) return false;
   introQueue = fresh;
@@ -54,18 +54,22 @@ function renderScoresView() {
 }
 
 /** Rangliste mit Avataren (PLAYER: Einzelwertung, TEAM: nur zusammen gespielte Partien). */
-function scoresBoard(mode) {
+function scoresBoard(mode, from = 0) {
   const team = mode === "team";
   const list = team ? S.team_standings : S.standings;
   const perGame = !team && isFeld(); // Feld-Modus: Rang nach Punkten pro Spiel
   if (!list.length) {
     return el("p", { class: "empty" }, team ? "NOCH KEINE TEAM-RESULTATE" : "NOCH KEINE SPIELER");
   }
+  // kleine Spaltenüberschriften
   const head = el("div", { class: "brow brow-head" },
-    el("span", {}, "#"), el("span", {}, ""), el("span", {}, team ? "TEAM" : "NAME"),
-    el("span", {}, perGame ? "Ø" : "PTS"), el("span", { class: "c-sp" }, "SP"), el("span", {}, "W-L"), el("span", {}, "SETS"),
-    el("span", { class: "c-bh" }, team ? "" : "BH"));
-  const rows = list.map((s) => el("div", { class: `brow rank-${Math.min(s.rank, 4)}` },
+    el("span", {}, "RANG"), el("span", {}, ""), el("span", {}, team ? "TEAM" : "NAME"),
+    el("span", { title: perGame ? "Punkte pro Spiel" : "Punkte" }, perGame ? "SCHNITT" : "PUNKTE"),
+    el("span", { class: "c-sp", title: "Anzahl Spiele" }, "SPIELE"),
+    el("span", { title: "Siege-Niederlagen" }, "S-N"),
+    el("span", { title: "Sätze gewonnen:verloren" }, "SÄTZE"),
+    el("span", { class: "c-bh", title: "Buchholz: Stärke der Gegner" }, team ? "" : "BUCHH."));
+  const rows = list.slice(from).map((s) => el("div", { class: `brow rank-${Math.min(s.rank, 4)}` },
     el("span", { class: "b-rank" }, ORDINAL(s.rank)),
     el("span", { class: "b-faces" }, (team ? s.player_ids.map(pname) : [s.name]).map((n) => avatar(n, "avatar-sm"))),
     el("span", { class: "b-name" }, s.name.toUpperCase()),
@@ -74,7 +78,7 @@ function scoresBoard(mode) {
     el("span", {}, `${s.wins}-${s.losses}`),
     el("span", {}, `${s.sets_won}:${s.sets_lost}`),
     el("span", { class: "c-bh" }, team ? "" : perGame ? s.buchholz_per_game.toFixed(1) : String(s.buchholz))));
-  return el("div", { class: "board" + (list.length > 12 ? " two-col" : "") }, head, rows);
+  return el("div", { class: "board" }, head, rows);
 }
 
 // ------------------------------------------------------------------ TURNIER
@@ -336,6 +340,7 @@ async function startLive() {
   const token = displayToken;
   const stage = $("#live-stage");
   stage.replaceChildren();
+  if (KIOSK === "rangliste") return startRanking(token, stage);
   let index = 0;
   try {
     for (;;) {
@@ -349,19 +354,19 @@ async function startLive() {
         crossfade(stage, frame, SLIDE_SECONDS);
         index += 1;
         await waitFor(token, SLIDE_SECONDS * 1000);
-      } else if (index !== RESULTS_DONE && isFeld() && !S.error && S.games.some((g) => g.result)) {
-        // Feld-Modus: die letzten Resultate auf einem Bild, danach der Punktestand (ausser ?anzeigemodus)
-        crossfade(stage, resultsSlide(), RESULTS_SECONDS);
+      } else if (index !== RESULTS_DONE && !KIOSK && isFeld() && !S.error && S.games.some((g) => g.result)) {
+        // Feld-Modus: die letzten Resultate auf einem Bild, danach der Punktestand
+        // (nicht auf dem festen Bildschirm ?anzeigemodus: der zeigt nur die Courts)
+        fitCards(crossfade(stage, resultsSlide(), RESULTS_SECONDS));
         index = RESULTS_DONE;
         await waitFor(token, RESULTS_SECONDS * 1000);
       } else if (KIOSK && index > 0) {
-        // fester Bildschirm ?anzeigemodus: Punktestand steht auf dem Ranglisten-Bildschirm,
-        // also gleich wieder von vorn (Punktestand nur, wenn sonst nichts zu zeigen ist)
+        // fester Bildschirm ?anzeigemodus: Punktestand und Resultate stehen auf dem Ranglisten-
+        // Bildschirm, also gleich wieder von vorn (Punktestand nur, wenn sonst nichts zu zeigen ist)
         index = 0;
       } else {
-        crossfade(stage, scoresSlide(), SCORES_SECONDS);
+        await showScores(token, stage);
         index = 0;
-        await waitFor(token, SCORES_SECONDS * 1000);
       }
     }
   } catch (err) {
@@ -372,18 +377,68 @@ async function startLive() {
 const RESULTS_DONE = Infinity; // Marke in startLive: Resultat-Bild ist gezeigt
 const RESULTS_SECONDS = 15;
 
-/** Feld-Modus: die neuesten fertigen Spiele (was nicht auf den Bildschirm passt, wird abgeschnitten). */
-function resultsSlide() {
-  const done = S.games.filter((g) => g.result).reverse().slice(0, 9);
-  return el("div", { class: "live-scores live-results" },
-    el("h2", { class: "display-title" }, "RESULTS"),
-    el("div", { class: "t-grid" }, done.map((m) => tournamentMatch(m, m.court))));
+/** Fester Bildschirm ?rangliste: Punktestand und (sobald es welche gibt) die letzten Resultate im Wechsel. */
+async function startRanking(token, stage) {
+  try {
+    for (;;) {
+      if (bridge) S = JSON.parse(bridge.state());
+      await showScores(token, stage);
+      if (bridge) S = JSON.parse(bridge.state());
+      if (S.error || !finishedMatches().length) continue;
+      fitCards(crossfade(stage, resultsSlide(), RESULTS_SECONDS));
+      await waitFor(token, RESULTS_SECONDS * 1000);
+    }
+  } catch (err) {
+    if (err !== CANCEL) throw err;
+  }
 }
 
-function scoresSlide() {
+/** Alle fertigen Partien, neueste zuerst (Feld-Modus: Spiele; Runden-Modus: Partien aller Runden). */
+function finishedMatches() {
+  const all = isFeld() ? S.games : (S.rounds || []).flatMap((r) => r.matches);
+  return all.filter((m) => m.result).reverse();
+}
+
+/** Die neuesten fertigen Partien; was nicht auf den Bildschirm passt, entfernt fitCards(). */
+function resultsSlide() {
+  return el("div", { class: "live-scores live-results" },
+    el("h2", { class: "display-title" }, "RESULTS"),
+    el("div", { class: "t-grid" }, finishedMatches().slice(0, 40).map((m) => tournamentMatch(m, m.court))));
+}
+
+/** Resultat-Karten, die unten aus dem Bild ragen würden, weglassen (die ältesten stehen hinten). */
+function fitCards(slide) {
+  const box = slide.querySelector(".live-results");
+  const grid = box && box.querySelector(".t-grid");
+  if (!grid) return;
+  const bottom = box.getBoundingClientRect().bottom - 12;
+  while (grid.children.length > 1 && grid.lastElementChild.getBoundingClientRect().bottom > bottom) grid.lastElementChild.remove();
+}
+
+function scoresSlide(from = 0) {
   return el("div", { class: "live-scores" },
     el("h2", { class: "display-title" }, "PUNKTESTAND"),
-    S.error ? el("p", { class: "empty" }, "TURNIERDATEI FEHLERHAFT") : scoresBoard("player"));
+    S.error ? el("p", { class: "empty" }, "TURNIERDATEI FEHLERHAFT") : scoresBoard("player", from));
+}
+
+/** Punktestand als Bild(er): passt die Rangliste nicht aufs Bild, wird seitenweise übergeblendet. */
+async function showScores(token, stage) {
+  const total = S.error ? 0 : S.standings.length;
+  let from = 0;
+  do {
+    const shown = fitRows(crossfade(stage, scoresSlide(from), SCORES_SECONDS));
+    await waitFor(token, SCORES_SECONDS * 1000);
+    from += Math.max(1, shown);
+  } while (from < total);
+}
+
+/** Zeilen, die unten aus dem Bild ragen würden, entfernen; gibt die Anzahl gezeigter Zeilen zurück. */
+function fitRows(slide) {
+  const box = slide.querySelector(".live-scores");
+  const rows = () => box.querySelectorAll(".brow:not(.brow-head)");
+  const bottom = box.getBoundingClientRect().bottom - 8;
+  while (rows().length > 1 && rows()[rows().length - 1].getBoundingClientRect().bottom > bottom) rows()[rows().length - 1].remove();
+  return rows().length;
 }
 
 /** Neues Bild weich über das alte blenden; unten läuft ein Zeitbalken. */
@@ -396,6 +451,7 @@ function crossfade(stage, content, seconds) {
     o.classList.remove("in");
     setTimeout(() => o.remove(), 1100);
   });
+  return slide;
 }
 
 // ------------------------------------------------------------------ Events

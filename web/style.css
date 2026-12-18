@@ -562,11 +562,9 @@ body.kiosk .topbar, body.kiosk .stage-tools, body.kiosk .score-modes { display: 
 /* ------------------------------------------------------------------ Rangliste */
 
 .board { display: grid; gap: 6px; }
-.board.two-col { grid-template-columns: 1fr 1fr; column-gap: 22px; }
-.board.two-col .brow-head { display: none; }
 .brow {
   display: grid;
-  grid-template-columns: 4.4em auto minmax(0, 1fr) 4em 3em 4.6em 4.6em 3.4em;
+  grid-template-columns: 4.4em auto minmax(0, 1fr) 5.2em 5em 4.6em 5em 5.4em;
   align-items: center;
   gap: 10px;
   padding: 6px 10px;
@@ -577,7 +575,9 @@ body.kiosk .topbar, body.kiosk .stage-tools, body.kiosk .score-modes { display: 
   border-left: 4px solid var(--red);
   text-shadow: 2px 2px 0 #000;
 }
-.brow-head { background: none; border-left-color: transparent; color: var(--dim); font-size: .75em; }
+/* Überschriften: Zeile behält die Schriftgrösse (Spaltenbreiten sind in em), nur der Text ist klein */
+.brow-head { background: none; border-left-color: transparent; color: var(--dim); padding-top: 0; padding-bottom: 0; text-shadow: none; }
+.brow-head > span { font-size: .7em; white-space: nowrap; }
 .brow > span:nth-child(n+4) { text-align: right; }
 .brow.rank-1 { color: var(--gold); border-left-color: var(--gold); background: linear-gradient(to right, rgba(242, 193, 78, .25), transparent); }
 .brow.rank-2 { color: #e4e2f0; border-left-color: #c8c6d8; }
@@ -822,10 +822,12 @@ body.fs.ui-visible .stage-tools { opacity: .85; }
     #07060b;
 }
 .live-scores .display-title { font-size: clamp(30px, 7vmin, 90px); }
-.live-scores .brow { font-size: clamp(10px, 1.9vmin, 22px); padding: clamp(3px, .6vmin, 8px) 10px; }
+.live-scores .board { max-width: 1250px; margin: 0 auto; gap: clamp(3px, .5vh, 6px); }
+.live-scores .brow { font-size: clamp(10px, 2.1vh, 24px); padding: clamp(2px, .35vh, 6px) 10px; }
+.live-scores .brow.brow-head { padding-top: 0; padding-bottom: 0; }
 .live-results .t-grid { margin-top: clamp(10px, 2vmin, 30px); }
 .live-results .t-match { font-size: clamp(12px, 1.9vmin, 22px); }
-.live-scores .board .avatar-sm { width: clamp(24px, 4vmin, 52px); height: clamp(24px, 4vmin, 52px); }
+.live-scores .board .avatar-sm { width: clamp(22px, 3.5vh, 48px); height: clamp(22px, 3.5vh, 48px); }
 
 /* Hochformat (Handy): Teams untereinander, Blitz waagrecht */
 @media (max-aspect-ratio: 1/1) {
@@ -851,15 +853,13 @@ body.fs.ui-visible .stage-tools { opacity: .85; }
   .avatar-xl { width: clamp(76px, 25vw, 200px); height: clamp(76px, 25vw, 200px); }
   .fighter-name { max-width: 38vw; }
   .vs-center { font-size: clamp(48px, 14vw, 140px); }
-  .board.two-col { grid-template-columns: 1fr; }
-  .board.two-col .brow-head { display: grid; }
 }
 
 @media (max-width: 700px) {
   .brand { display: none; }
   .nav button { font-size: 7px; padding: 9px 9px; }
   .nav .nav-admin { margin-left: 0; }
-  .brow { grid-template-columns: 3.2em auto minmax(0, 1fr) 2.6em 1.8em 3em 3em 2.2em; gap: 4px; padding: 5px 4px; font-size: 8px; }
+  .brow { grid-template-columns: 3.2em auto minmax(0, 1fr) 3.4em 3.4em 3em 3.4em 3.6em; gap: 4px; padding: 5px 4px; font-size: 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -893,8 +893,10 @@ body.fs.ui-visible .stage-tools { opacity: .85; }
 
 /* Schmale Bildschirme: Spalten SP und BH ausblenden */
 @media (max-width: 520px) {
-  .brow { grid-template-columns: 3.2em auto minmax(0, 1fr) 3em 3.4em 3.4em; gap: 6px; font-size: 9px; }
+  .brow { grid-template-columns: 3.6em auto minmax(0, 1fr) 3em 3.4em 3.4em; gap: 6px; font-size: 9px; }
   .brow .c-sp, .brow .c-bh { display: none; }
+  .live-scores .brow { font-size: 11px; padding: 4px 6px; }
+  .live-scores .brow.brow-head { padding-top: 0; padding-bottom: 0; }
 }
 
 /* Menü als Symbole */

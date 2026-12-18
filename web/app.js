@@ -6,8 +6,8 @@
 //   index.html         -> online (Supabase): fertig berechneter Zustand, OHNE Python – schnell auf Handys
 //   index.html?lokal   -> Browser-Speicher wie das Admin-Tool im Modus "Lokal" (gleicher Browser, offline)
 // Feste Bildschirme ohne Bedienung (nur URL hinterlegen, startet von selbst, ohne Menüleiste):
-//   index.html?rangliste      -> nur PUNKTESTAND
-//   index.html?anzeigemodus   -> nur ANZEIGEMODUS (inkl. automatischer Ankündigung neuer Spiele)
+//   index.html?rangliste      -> PUNKTESTAND und die letzten Resultate im Wechsel
+//   index.html?anzeigemodus   -> nur die Courts/Partien (inkl. automatischer Ankündigung neuer Spiele)
 // Steuerbefehle vom Admin-Tool (z.B. "Preview starten") kommen über einen BroadcastChannel (gleicher Browser).
 
 const STORE_SOUND = "beachturnier.sound";
@@ -61,7 +61,7 @@ const sfx = {
 const PARAMS = new URLSearchParams(location.search);
 const SOURCE = OnlineStore.configured && !PARAMS.has("lokal") ? OnlineStore : LocalStore;
 /** Fester Bildschirm: zeigt nur diese Ansicht, startet ohne PRESS START, ignoriert Steuerbefehle. */
-const KIOSK = PARAMS.has("rangliste") ? "scores" : PARAMS.has("anzeigemodus") ? "live" : null;
+const KIOSK = PARAMS.has("rangliste") ? "rangliste" : PARAMS.has("anzeigemodus") ? "anzeigemodus" : null;
 if (KIOSK) document.body.classList.add("kiosk", "fs");
 
 async function boot() {
@@ -112,7 +112,7 @@ function startGame() {
   $("#app").hidden = false;
   refresh();
   markGamesSeen();
-  showView(KIOSK || "scores");
+  showView(KIOSK ? "live" : "scores"); // beide festen Bildschirme laufen in der Bühne des Anzeigemodus
 }
 
 function refresh() {

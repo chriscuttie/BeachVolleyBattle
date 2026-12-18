@@ -111,10 +111,12 @@ im Vollbild verschwindet die Leiste und kommt bei Mausbewegung/Antippen kurz zur
 startet von selbst (kein PRESS START), ohne Menüleiste und Mauszeiger, bleibt auf einer Ansicht
 und aktualisiert sich bei jedem neuen Resultat selbst.
 
-- Rangliste: `https://chriscuttie.github.io/BeachVolleyBattle/?rangliste`
-- Anzeigemodus: `https://chriscuttie.github.io/BeachVolleyBattle/?anzeigemodus`
-  (inkl. Fighter-Intros neuer Spiele im Feld-Modus; ohne den Punktestand zwischendurch – der steht ja
-  auf dem Ranglisten-Bildschirm)
+- Rangliste: `https://chriscuttie.github.io/BeachVolleyBattle/?rangliste` – PUNKTESTAND (20 s) und
+  RESULTS (15 s, die neuesten Spiele, so viele aufs Bild passen) im Wechsel. Der Punktestand ist
+  einspaltig; passt er nicht aufs Bild, wird seitenweise übergeblendet (16 Spieler passen auf eine Seite).
+- Anzeigemodus: `https://chriscuttie.github.io/BeachVolleyBattle/?anzeigemodus` – nur die Courts bzw.
+  Partien im Wechsel, inkl. Fighter-Intros neuer Spiele im Feld-Modus (Punktestand und Resultate
+  stehen ja auf dem Ranglisten-Bildschirm)
 
 
 1. **PUNKTESTAND**: Rangliste mit Avataren (Punkte, Partien, Siege-Niederlagen, Sätze, Buchholz), umschaltbar **PLAYER** / **TEAM** (siehe „Team-Wertung“).
