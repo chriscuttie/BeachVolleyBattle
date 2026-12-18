@@ -106,7 +106,7 @@ nichts gespielt wurde:
 Im Admin-Tool läuft **derselbe Python-Code** via [Pyodide](https://pyodide.org) direkt im Browser.
 Die Turnierdaten liegen wahlweise nur im Browser oder online (siehe „Speicherort“).
 
-**Anzeige für alle Spielenden** (`https://chriscuttie.github.io/BeachVolleyBattle/` – Menüleiste oben mit Symbolen: Pokal = Punktestand, Turnierbaum = Turnier, Pfeil = Preview, Fernseher = Anzeigemodus; Knopf VOLLBILD für den Bildschirm am Feldrand;
+**Anzeige für alle Spielenden** (`https://chriscuttie.github.io/BeachVolleyBattle/?menu` – Menüleiste oben mit Symbolen: Pokal = Punktestand, Turnierbaum = Turnier, Pfeil = Preview, Fernseher = Anzeigemodus; Knopf VOLLBILD für den Bildschirm am Feldrand;
 im Vollbild verschwindet die Leiste und kommt bei Mausbewegung/Antippen kurz zurück):
 
 **Feste Bildschirme ohne Bedienung** (z.B. Fernseher, bei dem man nur eine URL hinterlegen kann):
@@ -116,7 +116,7 @@ und aktualisiert sich bei jedem neuen Resultat selbst.
 - Rangliste: `https://chriscuttie.github.io/BeachVolleyBattle/?rangliste` – PUNKTESTAND (20 s) und
   RESULTS (15 s, die neuesten Spiele, so viele aufs Bild passen) im Wechsel. Der Punktestand ist
   einspaltig; passt er nicht aufs Bild, wird seitenweise übergeblendet (16 Spieler passen auf eine Seite).
-- Anzeigemodus: `https://chriscuttie.github.io/BeachVolleyBattle/?anzeigemodus` – nur die Courts bzw.
+- Anzeigemodus: `https://chriscuttie.github.io/BeachVolleyBattle/` (ohne Zusatz; `?anzeigemodus` geht auch) – nur die Courts bzw.
   Partien im Wechsel, inkl. Fighter-Intros neuer Spiele im Feld-Modus (Punktestand und Resultate
   stehen ja auf dem Ranglisten-Bildschirm)
 
@@ -158,7 +158,7 @@ und aktualisiert sich bei jedem neuen Resultat selbst.
 | | **Online** (empfohlen am Turnier) | **Lokal** |
 |---|---|---|
 | Turnierdatei liegt | bei Supabase (Internet) | nur in diesem Browser |
-| Anzeige | `…/BeachVolleyBattle/` – auf **jedem Handy**, live, ohne Python (lädt in 1–2 s) | `…/BeachVolleyBattle/?lokal` – nur **im selben Browser** wie das Admin-Tool |
+| Anzeige | `…/BeachVolleyBattle/?menu` – auf **jedem Handy**, live, ohne Python (lädt in 1–2 s) | `…/BeachVolleyBattle/?menu&lokal` – nur **im selben Browser** wie das Admin-Tool |
 | Admin | mit E-Mail + Passwort anmelden | ohne Konto |
 | Ohne Netz | Admin arbeitet weiter, Änderungen werden nachgeholt; Handys zeigen „OFFLINE“ und den letzten Stand | geht, solange die Seite geladen ist |
 

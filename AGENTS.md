@@ -41,9 +41,10 @@ PYODIDE_DIR=…/node_modules/pyodide node tests/e2e/online.e2e.js   # Browser-Te
 
 UI-Änderungen zusätzlich im Browser ansehen (Fernseher ~1366×768 und Handy ~390×844).
 Lokal ausprobieren: `python3 tools/build_site.py && cd _site && python3 -m http.server`,
-dann `admin.html` und `index.html?lokal` öffnen.
+dann `admin.html` und `index.html?menu&lokal` öffnen (ohne `menu` startet der feste Anzeigemodus).
 
 ## Veröffentlichen
 
 Push auf `main` → GitHub Actions testet und veröffentlicht auf GitHub Pages
-(`https://chriscuttie.github.io/BeachVolleyBattle/`, Admin: `…/admin.html`).
+(`https://chriscuttie.github.io/BeachVolleyBattle/` = Anzeigemodus, Menü-Anzeige: `…/?menu`,
+Admin: `…/admin.html`).

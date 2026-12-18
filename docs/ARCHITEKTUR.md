@@ -58,7 +58,8 @@ werden alle 5 s erneut gesendet (`persist` in `admin.js`).
 
 **Wer welchen Speicher nimmt:**
 - Admin-Tool: Schalter Lokal/Online (Tab Datei), gemerkt in `beachturnier.admin.mode`.
-- Anzeige: `index.html` → online (falls `web/config.js` gefüllt), `index.html?lokal` → lokal.
+- Anzeige: online (falls `web/config.js` gefüllt), mit `?lokal` → lokal. Ohne Zusatz startet der
+  Anzeigemodus als fester Bildschirm; die normale Anzeige mit Menü ist `index.html?menu`.
 
 ## Online-Speicher (Supabase)
 

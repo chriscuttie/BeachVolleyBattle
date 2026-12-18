@@ -259,14 +259,14 @@ function renderSync() {
     : ["Online · gespeichert", "ok"];
   btn.textContent = label;
   btn.className = "sync " + cls;
-  $("#open-display").href = MODE === "local" ? "./?lokal" : "./";
+  $("#open-display").href = MODE === "local" ? "./?menu&lokal" : "./?menu";
   renderModeInfo();
 }
 
 function renderModeInfo() {
   document.querySelectorAll("#mode-switch button").forEach((b) => b.classList.toggle("on", b.dataset.mode === MODE));
   const box = $("#mode-info");
-  const displayUrl = new URL(MODE === "local" ? "./?lokal" : "./", location.href).href;
+  const displayUrl = new URL(MODE === "local" ? "./?menu&lokal" : "./?menu", location.href).href;
   if (MODE === "local") {
     box.replaceChildren(el("p", { class: "muted small" },
       "Die Turnierdatei liegt nur in diesem Browser. Die Anzeige muss im selben Browser laufen: ",

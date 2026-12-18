@@ -4,10 +4,14 @@
 //
 // Datenquelle (siehe docs/ARCHITEKTUR.md):
 //   index.html         -> online (Supabase): fertig berechneter Zustand, OHNE Python – schnell auf Handys
-//   index.html?lokal   -> Browser-Speicher wie das Admin-Tool im Modus "Lokal" (gleicher Browser, offline)
-// Feste Bildschirme ohne Bedienung (nur URL hinterlegen, startet von selbst, ohne Menüleiste):
-//   index.html?rangliste      -> PUNKTESTAND und die letzten Resultate im Wechsel
-//   index.html?anzeigemodus   -> nur die Courts/Partien (inkl. automatischer Ankündigung neuer Spiele)
+//   …?lokal            -> Browser-Speicher wie das Admin-Tool im Modus "Lokal" (gleicher Browser, offline)
+// Ansicht:
+//   index.html                -> ANZEIGEMODUS als fester Bildschirm (ohne Bedienung, startet von selbst):
+//                                nur die Courts/Partien inkl. automatischer Ankündigung neuer Spiele
+//   index.html?rangliste      -> fester Bildschirm: PUNKTESTAND und die letzten Resultate im Wechsel
+//   index.html?menu           -> normale Anzeige mit Menüleiste (PRESS START, alle Ansichten)
+//   (index.html?anzeigemodus  -> wie ohne Angabe, bleibt für bestehende Links)
+// Kombinierbar mit lokal, z.B. index.html?menu&lokal.
 // Steuerbefehle vom Admin-Tool (z.B. "Preview starten") kommen über einen BroadcastChannel (gleicher Browser).
 
 const STORE_SOUND = "beachturnier.sound";
@@ -61,7 +65,7 @@ const sfx = {
 const PARAMS = new URLSearchParams(location.search);
 const SOURCE = OnlineStore.configured && !PARAMS.has("lokal") ? OnlineStore : LocalStore;
 /** Fester Bildschirm: zeigt nur diese Ansicht, startet ohne PRESS START, ignoriert Steuerbefehle. */
-const KIOSK = PARAMS.has("rangliste") ? "rangliste" : PARAMS.has("anzeigemodus") ? "anzeigemodus" : null;
+const KIOSK = PARAMS.has("rangliste") ? "rangliste" : PARAMS.has("menu") ? null : "anzeigemodus";
 if (KIOSK) document.body.classList.add("kiosk", "fs");
 
 async function boot() {

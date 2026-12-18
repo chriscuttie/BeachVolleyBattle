@@ -96,7 +96,7 @@ let browser = null;
   phone.on("pageerror", (e) => errors.push("handy: " + e.message));
   let pyodideRequests = 0;
   phone.on("request", (r) => { if (r.url().includes("pyodide")) pyodideRequests++; });
-  await phone.goto(`${SITE}/`);
+  await phone.goto(`${SITE}/?menu`);
   await phone.waitForSelector("#start:not([hidden])", { timeout: 15000 })
     .catch(async (e) => { throw new Error(`Handy startet nicht: ${await phone.textContent("#loading")} ${JSON.stringify(errors)}`); });
   await phone.click("#start");
@@ -155,10 +155,17 @@ let browser = null;
 
   console.log("Lokale Anzeige bleibt getrennt");
   const tv = await laptop.newPage();
-  await tv.goto(`${SITE}/?lokal`);
+  await tv.goto(`${SITE}/?menu&lokal`);
   await tv.waitForSelector("#start:not([hidden])", { timeout: 60000 });
   await tv.click("#start");
-  check(!(await tv.textContent("#scores-board")).includes("ANNA"), "?lokal zeigt den lokalen Speicher, nicht das Online-Turnier");
+  check(!(await tv.textContent("#scores-board")).includes("ANNA"), "?menu&lokal zeigt den lokalen Speicher, nicht das Online-Turnier");
+
+  console.log("Startadresse ohne Angabe = Anzeigemodus");
+  const kiosk = await phoneCtx.newPage();
+  kiosk.on("pageerror", (e) => errors.push("kiosk: " + e.message));
+  await kiosk.goto(`${SITE}/`);
+  await until(async () => (await kiosk.evaluate(() => document.body.dataset.view)) === "live", "…/ startet ohne Klick im Anzeigemodus");
+  check(await kiosk.evaluate(() => getComputedStyle(document.querySelector(".topbar")).display === "none"), "ohne Menüleiste");
 
   check(errors.length === 0, "keine JavaScript-Fehler " + JSON.stringify(errors));
   await browser.close();
