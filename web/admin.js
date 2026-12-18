@@ -1033,7 +1033,7 @@ function renderPlayers() {
     box.replaceChildren(el("p", { class: "muted" }, "Noch keine Spieler. Oben Namen eingeben."));
     return;
   }
-  const players = [...S.players].sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
+  const players = [...S.players].sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9) || a.name.localeCompare(b.name));
   const standings = Object.fromEntries(S.standings.map((s) => [s.player_id, s]));
   const feld = S.mode === "feld";
   box.replaceChildren(el("table", { class: "players" },
@@ -1042,7 +1042,7 @@ function renderPlayers() {
       el("th", { class: "num" }, "Schnitt"),
       el("th", { class: "num hide-sm" }, feld ? "Spiele" : "Partien"), el("th", {}, "Status"), el("th", {}, ""))),
     el("tbody", {}, players.map((p) => el("tr", { class: p.active ? "" : "absent" },
-      el("td", { class: "hide-sm" }, `${p.rank}.`),
+      el("td", { class: "hide-sm" }, p.rank ? `${p.rank}.` : "abw."),
       el("td", { class: "name" }, p.name),
       el("td", {}, genderToggle(p)),
       el("td", { class: "num" }, standings[p.id] && standings[p.id].matches ? standings[p.id].points_per_game.toFixed(2) : "–"),

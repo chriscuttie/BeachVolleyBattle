@@ -68,8 +68,9 @@ function scoresBoard(mode, from = 0) {
     el("span", { title: "Siege-Niederlagen" }, "S-N"),
     el("span", { title: "Sätze gewonnen:verloren" }, "SÄTZE"),
     el("span", { class: "c-bh", title: "Buchholz: Ø Schnitt der Gegner" }, team ? "" : "BUCHH."));
-  const rows = list.slice(from).map((s) => el("div", { class: `brow rank-${Math.min(s.rank, 4)}` },
-    el("span", { class: "b-rank" }, ORDINAL(s.rank)),
+  // Abwesende (rank null) stehen ohne Rang am Ende, mit "ABW."
+  const rows = list.slice(from).map((s) => el("div", { class: s.rank ? `brow rank-${Math.min(s.rank, 4)}` : "brow absent" },
+    el("span", { class: "b-rank", title: s.rank ? null : "abwesend" }, s.rank ? ORDINAL(s.rank) : "ABW."),
     el("span", { class: "b-faces" }, (team ? s.player_ids.map(pname) : [s.name]).map((n) => avatar(n, "avatar-sm"))),
     el("span", { class: "b-name" }, s.name.toUpperCase()),
     el("span", { class: "b-pts" }, s.points_per_game.toFixed(2)),

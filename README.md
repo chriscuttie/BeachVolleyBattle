@@ -293,6 +293,7 @@ Court aus der Liste entfernt, werden nur dessen offene Partien neu verteilt.
 **Rangliste** (in dieser Reihenfolge, beide Modi): Schnitt (Siege ÷ Spiele) → Satzquote
 (gewonnene ÷ alle Sätze) → Buchholz (Ø Schnitt aller bisherigen Gegner) → Balldifferenz.
 Quoten statt Summen: Wer aussetzt (Freilos, Pause, abwesend), wird weder belohnt noch bestraft.
+Abwesende stehen ohne Rang ganz unten (Anzeige „ABW.“, Admin/Text-UI „abw.“).
 
 **Paarung**: Gesucht wird die Paarung mit den geringsten Gesamtkosten, wobei pro Partie gilt:
 `Kosten = (Stärkedifferenz der Teams)² + rematch_penalty × frühere Begegnungen als Gegner`,

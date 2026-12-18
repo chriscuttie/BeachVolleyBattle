@@ -409,15 +409,15 @@ class Shell(cmd.Cmd):
         self.out(f"{t.name} – {title}", "")
         self.out(f" Rg  {'Name':<{w}}  Schnitt  Siege  Sp   N  FL  Sätze  Satz%  Bälle  Buchh")
         for s in standings:
-            name = s.name + ("*" if not s.active else "")
+            rank = f"{s.rank:>3}." if s.rank else "abw."
             self.out(
-                f"{s.rank:>3}. {name:<{w}}  {s.points_per_game:>7.2f}  {s.points:>5}  {s.matches:>2}  {s.losses:>2}"
+                f"{rank} {s.name:<{w}}  {s.points_per_game:>7.2f}  {s.points:>5}  {s.matches:>2}  {s.losses:>2}"
                 f"  {s.byes:>2}  {s.sets_won:>2}:{s.sets_lost:<2}  {100 * s.set_ratio:>4.0f}%  {s.ball_diff:>+5}"
                 f"  {s.buchholz_per_game:>5.2f}"
             )
         self.out("", "Rang: Schnitt (Siege/Spiele) -> Satzquote -> Buchholz (Ø Schnitt der Gegner) -> Bälle."
                  "  N=Niederlagen FL=Freilos/Pause (zählt nicht)"
-                 + ("  *=abwesend" if any(not s.active for s in standings) else ""))
+                 + ("  abw.=abwesend (ohne Rang)" if any(not s.active for s in standings) else ""))
 
     def _team_table(self, t: Tournament, title: str) -> None:
         teams = t.team_standings()

@@ -196,3 +196,9 @@ class RankingOrderTest(unittest.TestCase):
                 st("W", 2, 4, (5, 4), 0.1, 0),    # bessere Satzquote schlägt Buchholz
                 st("V", 3, 4, (6, 5), 0.0, 0)]    # höchste Siegquote
         self.assertEqual([x.name for x in sorted(rows, key=Standing.sort_key)], ["V", "W", "X", "Y", "Z"])
+
+    def test_absent_at_bottom_without_rank(self):
+        t = loads("spieler:\nA (abwesend)\nB\nC\nD\nrunde 1:\ncourt 1: A/B vs C/D 21:15 21:15\n")
+        order = [(s.name, s.rank) for s in t.standings()]
+        # A hat gewonnen, ist aber abwesend: ganz unten, ohne Rang
+        self.assertEqual(order, [("B", 1), ("C", 2), ("D", 2), ("A", None)])

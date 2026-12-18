@@ -582,6 +582,7 @@ body.kiosk .topbar, body.kiosk .stage-tools, body.kiosk .score-modes { display: 
 .brow.rank-1 { color: var(--gold); border-left-color: var(--gold); background: linear-gradient(to right, rgba(242, 193, 78, .25), transparent); }
 .brow.rank-2 { color: #e4e2f0; border-left-color: #c8c6d8; }
 .brow.rank-3 { color: #f0a868; border-left-color: #c87a3a; }
+.brow.absent { color: var(--dim); border-left-color: #3a3347; opacity: .7; }
 .b-faces { display: flex; gap: 3px; }
 .b-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .b-pts { font-family: var(--heavy); font-size: 1.15em; }
@@ -893,7 +894,8 @@ body.fs.ui-visible .stage-tools { opacity: .85; }
 
 /* Schmale Bildschirme: Spalten SP und BH ausblenden */
 @media (max-width: 520px) {
-  .brow { grid-template-columns: 3.6em auto minmax(0, 1fr) 3em 3.4em 3.4em; gap: 6px; font-size: 9px; }
+  .brow { grid-template-columns: 3.6em auto minmax(0, 1fr) 4em 3.4em 3.4em; gap: 6px; font-size: 9px; }
+  .brow-head > span { font-size: .55em; }
   .brow .c-sp, .brow .c-bh { display: none; }
   .live-scores .brow { font-size: 11px; padding: 4px 6px; }
   .live-scores .brow.brow-head { padding-top: 0; padding-bottom: 0; }

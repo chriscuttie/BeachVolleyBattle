@@ -41,7 +41,7 @@ class TournamentError(ValueError):
 
 @dataclass
 class Standing:
-    rank: int
+    rank: Optional[int]  # None = abwesend (steht ohne Rang am Ende der Liste)
     player_id: str
     name: str
     active: bool
@@ -792,12 +792,16 @@ class Tournament:
             stats[pid].buchholz_per_game = sum(known) / len(known) if known else 0.0
 
         key = Standing.sort_key
-        ordered = sorted(stats.values(), key=key)
+        # Anwesende mit Rang, Abwesende ohne Rang (None) am Ende – unter sich gleich sortiert
+        ordered = sorted((s for s in stats.values() if s.active), key=key)
         for i, s in enumerate(ordered):
             # Gleicher Rang bei komplett identischen Wertungen
             same = i > 0 and key(s)[:-1] == key(ordered[i - 1])[:-1]
             s.rank = ordered[i - 1].rank if same else i + 1
-        return ordered
+        absent = sorted((s for s in stats.values() if not s.active), key=key)
+        for s in absent:
+            s.rank = None
+        return ordered + absent
 
     def team_standings(self) -> list[TeamStanding]:
         """Rangliste der Team-Kombinationen, die mindestens eine Partie mit
