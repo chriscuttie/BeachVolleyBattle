@@ -5,6 +5,9 @@
 // Datenquelle (siehe docs/ARCHITEKTUR.md):
 //   index.html         -> online (Supabase): fertig berechneter Zustand, OHNE Python – schnell auf Handys
 //   index.html?lokal   -> Browser-Speicher wie das Admin-Tool im Modus "Lokal" (gleicher Browser, offline)
+// Feste Bildschirme ohne Bedienung (nur URL hinterlegen, startet von selbst, ohne Menüleiste):
+//   index.html?rangliste      -> nur PUNKTESTAND
+//   index.html?anzeigemodus   -> nur ANZEIGEMODUS (inkl. automatischer Ankündigung neuer Spiele)
 // Steuerbefehle vom Admin-Tool (z.B. "Preview starten") kommen über einen BroadcastChannel (gleicher Browser).
 
 const STORE_SOUND = "beachturnier.sound";
@@ -55,7 +58,11 @@ const sfx = {
 
 // ------------------------------------------------------------------ Start
 
-const SOURCE = OnlineStore.configured && !new URLSearchParams(location.search).has("lokal") ? OnlineStore : LocalStore;
+const PARAMS = new URLSearchParams(location.search);
+const SOURCE = OnlineStore.configured && !PARAMS.has("lokal") ? OnlineStore : LocalStore;
+/** Fester Bildschirm: zeigt nur diese Ansicht, startet ohne PRESS START, ignoriert Steuerbefehle. */
+const KIOSK = PARAMS.has("rangliste") ? "scores" : PARAMS.has("anzeigemodus") ? "live" : null;
+if (KIOSK) document.body.classList.add("kiosk", "fs");
 
 async function boot() {
   loadAvatars();
@@ -77,6 +84,7 @@ async function boot() {
     }
     $("#loading").textContent = "READY";
     $("#loading").classList.remove("blink");
+    if (KIOSK) return startGame();
     $("#start").hidden = false;
     $("#start").focus();
   } catch (err) {
@@ -104,7 +112,7 @@ function startGame() {
   $("#app").hidden = false;
   refresh();
   markGamesSeen();
-  showView("scores");
+  showView(KIOSK || "scores");
 }
 
 function refresh() {
@@ -156,7 +164,7 @@ function pokeUi() {
 // Befehle aus dem Admin-Tool, z.B. {view: "preview"}
 try {
   new BroadcastChannel(CHANNEL_NAME).onmessage = (e) => {
-    if (e.data && e.data.view) showView(e.data.view);
+    if (e.data && e.data.view && !KIOSK) showView(e.data.view);
   };
 } catch { /* BroadcastChannel nicht unterstützt */ }
 
@@ -165,7 +173,7 @@ try {
 $("#start").addEventListener("click", startGame);
 document.querySelectorAll(".nav [data-view]").forEach((b) => b.addEventListener("click", () => { showView(b.dataset.view); sfx.blip(); }));
 $("#fullscreen").addEventListener("click", toggleFullscreen);
-document.addEventListener("fullscreenchange", () => document.body.classList.toggle("fs", Boolean(document.fullscreenElement)));
+document.addEventListener("fullscreenchange", () => document.body.classList.toggle("fs", Boolean(KIOSK || document.fullscreenElement)));
 ["mousemove", "touchstart", "keydown"].forEach((ev) => document.addEventListener(ev, pokeUi, { passive: true }));
 $("#sound").classList.toggle("muted", !soundOn);
 $("#sound").addEventListener("click", () => {

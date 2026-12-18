@@ -532,6 +532,9 @@ body {
 /* Vollbild: Leiste weg, bei Maus/Antippen kurz einblenden */
 body.fs .topbar { position: fixed; top: 0; left: 0; right: 0; opacity: 0; pointer-events: none; }
 body.fs.ui-visible .topbar { opacity: 1; pointer-events: auto; }
+/* Fester Bildschirm (?rangliste / ?anzeigemodus): keine Bedienelemente, kein Mauszeiger */
+body.kiosk { cursor: none; }
+body.kiosk .topbar, body.kiosk .stage-tools, body.kiosk .score-modes { display: none !important; }
 
 .view { flex: 1; min-height: 0; }
 .page { overflow-y: auto; padding: 18px 16px 40px; }

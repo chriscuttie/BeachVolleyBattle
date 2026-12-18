@@ -107,6 +107,15 @@ Die Turnierdaten liegen wahlweise nur im Browser oder online (siehe „Speichero
 **Anzeige für alle Spielenden** (`https://chriscuttie.github.io/BeachVolleyBattle/` – Menüleiste oben mit Symbolen: Pokal = Punktestand, Turnierbaum = Turnier, Pfeil = Preview, Fernseher = Anzeigemodus; Knopf VOLLBILD für den Bildschirm am Feldrand;
 im Vollbild verschwindet die Leiste und kommt bei Mausbewegung/Antippen kurz zurück):
 
+**Feste Bildschirme ohne Bedienung** (z.B. Fernseher, bei dem man nur eine URL hinterlegen kann):
+startet von selbst (kein PRESS START), ohne Menüleiste und Mauszeiger, bleibt auf einer Ansicht
+und aktualisiert sich bei jedem neuen Resultat selbst.
+
+- Rangliste: `https://chriscuttie.github.io/BeachVolleyBattle/?rangliste`
+- Anzeigemodus: `https://chriscuttie.github.io/BeachVolleyBattle/?anzeigemodus`
+  (inkl. Fighter-Intros neuer Spiele im Feld-Modus)
+
+
 1. **PUNKTESTAND**: Rangliste mit Avataren (Punkte, Partien, Siege-Niederlagen, Sätze, Buchholz), umschaltbar **PLAYER** / **TEAM** (siehe „Team-Wertung“).
 2. **TURNIER**: oben die nächste bzw. laufende Runde, darunter alle gespielten Runden mit Resultaten.
 3. **PREVIEW**: kündigt die eingeteilte Runde an – „ROUND 2“, dann pro Spiel „GAME 1“: leerer
