@@ -558,6 +558,17 @@ body.kiosk .topbar, body.kiosk .stage-tools, body.kiosk .score-modes { display: 
 .legend { text-align: center; font-family: var(--pixel); font-size: 9px; color: var(--dim); margin-top: 16px; line-height: 1.8; }
 .score-modes { justify-content: center; margin-top: 4px; }
 .score-modes .key { min-width: 7em; }
+/* Querformat (Fernseher/Laptop): PUNKTESTAND kompakt, damit 16 Spieler ohne Scrollen passen */
+@media (min-aspect-ratio: 1/1) and (min-width: 900px) {
+  #view-scores { padding-top: clamp(6px, 1.2vh, 18px); padding-bottom: 10px; }
+  #view-scores .display-title { font-size: clamp(26px, 6vh, 72px); margin-top: 0; margin-bottom: clamp(2px, .6vh, 10px); }
+  #view-scores .score-modes { margin-top: 0; margin-bottom: clamp(4px, 1vh, 12px); }
+  #view-scores .score-modes .key { padding: clamp(5px, .9vh, 10px) 11px; }
+  #view-scores .board { gap: clamp(2px, .45vh, 6px); }
+  #view-scores .brow { font-size: clamp(8px, 2vh, 22px); padding: clamp(2px, .3vh, 6px) 10px; }
+  #view-scores .brow.brow-head { padding-top: 0; padding-bottom: 0; }
+  #view-scores .board .avatar-sm { width: clamp(14px, 3vh, 44px); height: clamp(14px, 3vh, 44px); }
+}
 
 /* ------------------------------------------------------------------ Rangliste */
 

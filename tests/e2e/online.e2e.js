@@ -137,9 +137,19 @@ let browser = null;
   await until(async () => (await row()).file.includes("turnier: Mein Name"), "Konflikt: eigene Version hochgeladen", 15000);
 
   console.log("Neu laden");
+  await until(async () => (await admin.textContent("#sync")) === "Online · gespeichert", "vor dem Neuladen: gespeichert");
+  await hook("stale"); // z.B. neue Wertung im Programm, online liegt noch der alte berechnete Stand
+  const before = (await row()).version;
   await admin.reload();
   await admin.waitForSelector("#app:not([hidden])", { timeout: 60000 });
   check((await admin.textContent("#tournament-title")) === "Mein Name", "nach Neuladen: online und angemeldet");
+  await until(async () => { const r = await row(); return !r.state.veraltet && r.state.standings.length === 6; },
+    "veralteter Zustand wird beim Öffnen neu berechnet und gespeichert");
+  const after = (await row()).version;
+  await admin.reload();
+  await admin.waitForSelector("#app:not([hidden])", { timeout: 60000 });
+  await sleep(1500);
+  check((await row()).version === after && after === before + 1, "aktueller Zustand wird nicht erneut gespeichert");
   await admin.click('.tab[data-tab="file"]');
   await shot(admin, "admin-speicherort");
 

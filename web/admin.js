@@ -74,18 +74,26 @@ function enterLocal() {
 async function enterOnline() {
   MODE = "online";
   store(STORE_MODE, MODE);
-  OnlineStore.fields = "file";
+  OnlineStore.fields = "file,state"; // state nur beim Start, um einen veralteten Stand zu erkennen
   let cache = null;
   try { cache = JSON.parse(recall(ONLINE_CACHE)); } catch { /* kein Cache */ }
   try {
-    const { file } = await OnlineStore.load();
+    const { file, state } = await OnlineStore.load();
+    OnlineStore.fields = "file";
     connected = true;
     if (cache && cache.pending && cache.version === OnlineStore.version) {
       adopt(cache.file, { pending: true }); // offline gemachte Änderungen, online seither unverändert
     } else {
       adopt(file); // leer online -> neues Turnier, wird erst bei der ersten Änderung hochgeladen
+      // Die Anzeige zeigt den gespeicherten, fertig berechneten Zustand. Nach einem Update der
+      // Turnierlogik (z.B. neue Wertung) ist er veraltet -> mit der aktuellen Berechnung neu speichern.
+      if (file && state && !S.error && stableJson(state) !== stableJson(S)) {
+        savedFile = null;
+        persist();
+      }
     }
   } catch (err) {
+    OnlineStore.fields = "file";
     if (!err.offline || !cache) throw err;
     connected = false;  // ohne Netz mit dem letzten Stand weiterarbeiten
     OnlineStore.version = cache.version;
@@ -134,6 +142,14 @@ async function persist() {
     if (!OnlineStore.session) showLogin();
   }
   renderSync();
+}
+
+/** JSON mit sortierten Schlüsseln (die Datenbank ordnet sie um), ohne can_undo (pro Gerät). */
+function stableJson(value) {
+  const norm = (v) => Array.isArray(v) ? v.map(norm)
+    : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).filter((k) => k !== "can_undo").sort().map((k) => [k, norm(v[k])]))
+      : v;
+  return JSON.stringify(norm(value));
 }
 
 function cacheOnline(file) {

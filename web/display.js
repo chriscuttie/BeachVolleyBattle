@@ -432,11 +432,22 @@ async function showScores(token, stage) {
   } while (from < total);
 }
 
-/** Zeilen, die unten aus dem Bild ragen würden, entfernen; gibt die Anzahl gezeigter Zeilen zurück. */
+const MIN_BOARD_SCALE = 0.55; // so weit wird die Rangliste höchstens verkleinert, danach geblättert
+
+/** Rangliste ins Bild einpassen: zuerst verkleinern (bis MIN_BOARD_SCALE), was dann noch
+ *  unten herausragt, entfernen (kommt auf der nächsten Seite). Gibt die Anzahl gezeigter Zeilen zurück. */
 function fitRows(slide) {
   const box = slide.querySelector(".live-scores");
   const rows = () => box.querySelectorAll(".brow:not(.brow-head)");
   const bottom = box.getBoundingClientRect().bottom - 8;
+  const board = box.querySelector(".board");
+  if (board) {
+    const rect = board.getBoundingClientRect();
+    if (rect.bottom > bottom) {
+      board.style.transformOrigin = "top center";
+      board.style.transform = `scale(${Math.max(MIN_BOARD_SCALE, (bottom - rect.top) / rect.height)})`;
+    }
+  }
   while (rows().length > 1 && rows()[rows().length - 1].getBoundingClientRect().bottom > bottom) rows()[rows().length - 1].remove();
   return rows().length;
 }

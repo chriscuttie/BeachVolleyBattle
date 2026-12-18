@@ -11,7 +11,8 @@ Bildet ab:
 
 Testkonten: admin@test / geheim (Admin), gast@test / geheim (kein Admin).
 Hilfs-Endpunkte für Tests: POST /_test/reset, POST /_test/offline {"on": true|false},
-POST /_test/bump (simuliert eine Änderung von einem anderen Gerät).
+POST /_test/bump (simuliert eine Änderung von einem anderen Gerät),
+POST /_test/stale (gespeicherter Zustand veraltet, z.B. nach einem Update der Wertung).
 """
 
 import json
@@ -179,6 +180,10 @@ class Handler(BaseHTTPRequestHandler):
                 row = DB.rows[body.get("id", "main")]
                 row["file"] = row["file"].replace("turnier: ", "turnier: (fremd) ", 1)
                 row["version"] += 1
+        elif path == "/_test/stale":  # berechneter Zustand passt nicht mehr zur Datei
+            with DB.lock:
+                row = DB.rows[body.get("id", "main")]
+                row["state"] = {**row["state"], "standings": [], "veraltet": True}
         elif path == "/_test/rows":
             return self._send(200, {"rows": DB.rows, "requests": DB.requests})
         self._send(200, {"ok": True})
