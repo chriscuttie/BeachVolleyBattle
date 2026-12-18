@@ -330,47 +330,6 @@ class FeldTest(unittest.TestCase):
         played = [late.id in g.team_a + g.team_b for g in t.games[-10:]]
         self.assertNotIn([True] * 4, [played[i:i + 4] for i in range(len(played) - 3)])
 
-    def test_absent_players_do_not_catch_up(self):
-        """Wer später kommt, holt verpasste Spiele nicht nach – auch nicht in der Endphase."""
-        for seed in range(4):
-            t = tournament(players=16, seed=seed)
-            rng = random.Random(seed)
-            t.set_active("p1", False)
-            t.set_active("p2", False)  # p2 kommt nie
-            t.start_games()
-            ends = {m.court_name: rng.uniform(12, 22) for m in t.open_games()}
-            back = None
-            while ends:
-                court = min(ends, key=ends.get)
-                now = ends.pop(court)
-                if now > 90 and back is None:
-                    t.set_active("p1", True)
-                    back = len(t.games)
-                    self.assertGreater(t.players["p1"].missed, 0)
-                if now > 165:
-                    t.set_finale(True)
-                m = next(g for g in t.open_games() if g.court_name == court)
-                t.record_result(m.id, WIN if rng.random() < .5 else LOSS)
-                if not t.no_new_games and len(t.waiting_players()) >= 4:
-                    try:
-                        for g in t.start_games():
-                            ends[g.court_name] = now + rng.uniform(12, 22)
-                    except TournamentError:
-                        pass
-            count = t.games_played()
-            others = [count[p.id] for p in t.active_players() if p.id != "p1"]
-            self.assertLessEqual(max(others) - min(others), 1)
-            # p1 spielt nach der Rückkehr etwa so oft wie die anderen, nicht mehr
-            after = t.games[back:]
-            share = sum("p1" in g.team_a + g.team_b for g in after) / len(after)
-            self.assertLess(share, 0.45)
-            self.assertLess(count["p1"], min(others))
-            self.assertEqual(count["p2"], 0)
-        # bleibt beim Speichern erhalten
-        again = loads(dumps(t))
-        self.assertEqual(again.players["p1"].missed, t.players["p1"].missed)
-        self.assertIn(f"verpasst {t.players['p1'].missed}", dumps(t))
-
     def test_closed_flag(self):
         t = tournament()
         a, b = t.start_games()

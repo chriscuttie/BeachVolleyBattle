@@ -25,8 +25,7 @@ oder sogar ganz ohne Programm weiterführen kann:
 - "freilos" = Team ohne Gegner, "pause" = Spieler ohne Team. Beide bekommen die
   Freilos-Punkte; wer hier nicht steht, bekommt für die Runde nichts.
 - Hinter dem Spielernamen in Klammern optional: m/w (für Mixed-Teams) und/oder
-  "abwesend", z.B. "Hugo (m, abwesend)". Feld-Modus: "verpasst 3" = so viele Spiele
-  verpasst (später gekommen/abwesend gewesen) – zählen für die Fairness wie gespielt.
+  "abwesend", z.B. "Hugo (m, abwesend)".
 - "courts" listet die vorhandenen Courts. Gibt es weniger Courts als Partien,
   teilen sich Partien einen Court (Reihenfolge = Spielnummer). Ohne "courts"
   hat jede Partie ihren eigenen Court; dann heisst die Zeile "court N:" (wie
@@ -54,7 +53,6 @@ HEADER = """\
 # Regeln: Satz 1 und 2 bis 21, Satz 3 bis 15, immer 2 Punkte Abstand.
 # freilos = Team ohne Gegner, pause = Spieler ohne Team (beide bekommen die Freilos-Punkte).
 # Spieler: hinter dem Namen optional (m), (w), (abwesend) oder (m, abwesend) – m/w ergibt Mixed-Teams.
-# Feld-Modus: (verpasst 3) = 3 Spiele verpasst (später gekommen), werden nicht nachgeholt.
 # courts: vorhandene Courts mit Komma; "spiel 3 (Court A):" = dritte Partie, gespielt auf Court A.
 """
 
@@ -100,8 +98,7 @@ def dumps(t: Tournament) -> str:
 
     out += ["", "spieler:"]
     for p in t.players.values():
-        tags = [x for x in (p.gender, None if p.active else "abwesend",
-                            f"verpasst {p.missed}" if p.missed else None) if x]
+        tags = [x for x in (p.gender, None if p.active else "abwesend") if x]
         out.append(f"  {p.name}" + (f" ({', '.join(tags)})" if tags else ""))
 
     for rnd in t.rounds:
@@ -238,7 +235,7 @@ def loads(text: str) -> Tournament:
         if section == "spieler":
             for entry in re.split(r",(?![^()]*\))", line):  # Kommas in Klammern gehören zum Eintrag
                 entry = entry.strip()
-                active, gender, missed = True, None, 0
+                active, gender = True, None
                 if m := re.fullmatch(r"(.*?)\s*\(([^()]*)\)", entry):
                     entry = m.group(1)
                     for tag in (x.strip().lower() for x in m.group(2).split(",")):
@@ -246,12 +243,10 @@ def loads(text: str) -> Tournament:
                             active = False
                         elif tag in GENDER_ALIASES:
                             gender = GENDER_ALIASES[tag]
-                        elif mm := re.fullmatch(r"verpasst\s+(\d+)", tag):
-                            missed = int(mm.group(1))
                         elif tag:
-                            raise err(f"Unbekannte Angabe '{tag}' – erlaubt: m, w, abwesend, verpasst N")
+                            raise err(f"Unbekannte Angabe '{tag}' – erlaubt: m, w, abwesend")
                 if entry:
-                    players.append((entry, active, gender, missed, line_no, raw))
+                    players.append((entry, active, gender, line_no, raw))
             continue
         raise TextFormatError(line_no, raw, "Zeile nicht verstanden")
 
@@ -261,14 +256,13 @@ def loads(text: str) -> Tournament:
     except TournamentError as e:
         raise TextFormatError(*courts_line, str(e)) from None
     by_name: dict[str, str] = {}
-    for p_name, active, gender, missed, line_no, raw in players:
+    for p_name, active, gender, line_no, raw in players:
         try:
             player = t.add_player(p_name)
         except TournamentError as e:
             raise TextFormatError(line_no, raw, str(e)) from None
         player.active = active
         player.gender = gender
-        player.missed = missed
         by_name[player.name.lower()] = player.id
 
     for r in rounds:

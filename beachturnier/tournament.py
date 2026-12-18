@@ -202,7 +202,6 @@ class Tournament:
         player = Player(id=f"p{self._next_player_no}", name=name)
         self._next_player_no += 1
         self.players[player.id] = player
-        self._skip_missed(player)
         return player
 
     def rename_player(self, player_id: str, name: str) -> None:
@@ -230,24 +229,8 @@ class Tournament:
         self._player(player_id).gender = gender
 
     def set_active(self, player_id: str, active: bool) -> None:
-        """Abwesende Spieler deaktivieren: sie bekommen kein Freilos und keine Punkte.
-        Feld-Modus: wer zurückkommt, muss verpasste Spiele nicht nachholen (_skip_missed)."""
-        player = self._player(player_id)
-        was_active, player.active = player.active, active
-        if active and not was_active:
-            self._skip_missed(player)
-
-    def _skip_missed(self, player: Player) -> None:
-        """Feld-Modus: Spieler, der (wieder) dazukommt, zählt für die Fairness mit so vielen
-        Spielen wie der Anwesende mit den wenigsten – er steht vorne in der Warteschlange,
-        bekommt die verpassten Spiele aber nicht nachgeliefert (auch nicht in der Endphase)."""
-        if self.mode != "feld" or not self.games:
-            return
-        count = self.games_played()
-        others = [count[p.id] + p.missed for p in self.active_players() if p.id != player.id]
-        if not others:
-            return
-        player.missed += max(0, min(others) - (count[player.id] + player.missed))
+        """Abwesende Spieler deaktivieren: sie bekommen kein Freilos und keine Punkte."""
+        self._player(player_id).active = active
 
     # ------------------------------------------------------------------ Courts
 
@@ -512,7 +495,7 @@ class Tournament:
         """Feld-Modus: aktive Spieler, die gerade nicht spielen – in der Reihenfolge, in der
         sie (ohne Stärke-Überlegungen) drankämen: wenigste Spiele, am längsten nicht gespielt."""
         playing = {pid for m in self.open_games() for pid in m.team_a + m.team_b}
-        count, last = self.effective_games(), self._last_game()
+        count, last = self.games_played(), self._last_game()
         waiting = [p for p in self.active_players() if p.id not in playing]
         return sorted(waiting, key=lambda p: (count[p.id], last.get(p.id, 0)))
 
@@ -560,13 +543,13 @@ class Tournament:
                                finale=self.finale)
 
     def effective_games(self) -> dict[str, int]:
-        """Feld-Modus: Spielzahl (fertige + laufende + verpasste) der anwesenden Spieler, wie sie
-        für die Fairness zählt. Verpasste Spiele (Player.missed, gesetzt beim Dazukommen bzw.
-        Zurückkommen) werden nicht nachgeholt. Zusätzlich zählt jeder mit mindestens
-        Median - Spielraum (game_tolerance) – Sicherung z.B. für von Hand bearbeitete Dateien."""
-        played = self.games_played()
-        count = {p.id: played[p.id] + p.missed for p in self.active_players()}
-        active = list(count)
+        """Feld-Modus: Spielzahl (fertige + laufende) der anwesenden Spieler, wie sie für die
+        Fairness zählt. Wer später kommt (oder lange abwesend war), zählt mit mindestens
+        Median - Spielraum (game_tolerance): Er bekommt Vorrang, aber keine Spiele
+        "nachgeliefert" – sonst müsste er pausenlos durchspielen. Für alle anderen ändert
+        das nichts (sie liegen nie mehr als den Spielraum unter dem Median)."""
+        count = self.games_played()
+        active = [p.id for p in self.active_players()]
         if not active:
             return {}
         ordered = sorted(count[pid] for pid in active)
